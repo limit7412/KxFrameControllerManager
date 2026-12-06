@@ -148,6 +148,7 @@ SteamVR そのものは再起動しない。
 | ログ | `~/.local/state/KxFrameControllerManager/logs/` |
 | 省電力で変える前の値 | `~/.local/state/KxFrameControllerManager/power_save.json` |
 | 長押しを検出できる状態かの記録 | `~/.local/state/KxFrameControllerManager/detection.json` |
+| アイコンの「閉じる」で休んでいる間の記録 | `~/.local/state/KxFrameControllerManager/standby.json` |
 | systemd のユニット | `~/.config/systemd/user/kx-frame-controller-manager.service` |
 | 「プログラムを起動」の項目 | `~/.local/share/applications/kx-frame-controller-manager.desktop` |
 
@@ -164,10 +165,13 @@ journalctl --user -u kx-frame-controller-manager      # ログ
 
 ### 終了と自動起動
 
-設定画面の「KxFCM を終了」と、ダッシュボードのアイコンに出る「閉じる」は、常駐を終了コード 0 で終える。
+設定画面の「KxFCM を終了」は、常駐を終了コード 0 で終える。
 ユニットは `Restart=on-failure` なので、systemd は起動し直さない。
 `systemctl --user stop` と同じく、ユニットは止まった状態になる。
 更新が走っている間はこのボタンを押せない。置き換えた版の起動を確かめている最中に止めると、起動しなかったものと取り違えて元の版へ戻すためである。
+
+ダッシュボードのアイコンに出る「閉じる」は、常駐を終えない。タブを消して SteamVR から手を引き、次に SteamVR が起動するまで休む。
+休んでいる常駐は、`start` コマンドか VR のメニューの「プログラムを起動」ですぐに戻せる。
 
 自動起動は、ユニットの `enable` と `disable` そのものである。設定ファイルには持たない。
 ユニットは `default.target` に掛けてあり、systemd のユーザーセッションが始まるとき（Frame の起動後にログインしたとき）に起動する。

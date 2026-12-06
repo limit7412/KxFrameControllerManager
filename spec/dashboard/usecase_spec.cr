@@ -266,24 +266,17 @@ describe Dashboard::Usecase do
     usecase.state.general_message.should eq "dashboard.quit.quitting"
   end
 
-  it "アイコンの「閉じる」は 1 回で終了を求める" do
+  it "アイコンの「閉じる」は、終了ではなく休みを求める" do
     usecase, repository, _, _ = build
     quits = 0
+    standbys = 0
     usecase.quit = -> { quits += 1; true }
+    usecase.standby = -> { standbys += 1; nil }
     usecase.tick
     repository.pending_overlay_events << SteamVR::OverlayEvent.new(SteamVR::OverlayEventKind::Closed, 0_f32, 0_f32)
     usecase.tick
-    quits.should eq 1
-    usecase.state.general_message.should eq "dashboard.quit.quitting"
-  end
-
-  it "アイコンの「閉じる」も、更新が走っていて終えられなければ知らせる" do
-    usecase, repository, _, _ = build
-    usecase.quit = -> { false }
-    usecase.tick
-    repository.pending_overlay_events << SteamVR::OverlayEvent.new(SteamVR::OverlayEventKind::Closed, 0_f32, 0_f32)
-    usecase.tick
-    usecase.state.general_message.should eq "dashboard.quit.busy"
+    standbys.should eq 1
+    quits.should eq 0
   end
 
   it "更新の排他を取れず終えられなければ知らせる" do
@@ -369,28 +362,52 @@ describe Dashboard::Usecase do
     repository.created.should eq 2
   end
 
-  it "見えないまま時間が経ったら、1 度だけタブを作り直す" do
+  it "見えないまま時間が経ったら、タブを消し、間を空けてから作り直す" do
     usecase, repository, _, _ = build
     repository.visible = false
     start = Time.instant
+    first = Dashboard::Usecase::RECREATE_DELAYS[0]
+    gap = Dashboard::Usecase::RECREATE_GAP
     usecase.tick(start)
-    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAY - 1.second)
-    repository.created.should eq 1
-    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAY)
+    usecase.tick(start + first - 1.second)
+    repository.destroyed.should be_empty
+    usecase.tick(start + first)
     repository.destroyed.should eq [10_u64, 11_u64]
+    usecase.tick(start + first + gap - 1.second)
+    repository.created.should eq 1
+    usecase.tick(start + first + gap)
     repository.created.should eq 2
-    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAY * 3)
-    repository.created.should eq 2
+  end
+
+  it "見えないままなら、間隔を延ばしながら決めた回数だけ作り直す" do
+    usecase, repository, _, _ = build
+    repository.visible = false
+    now = Time.instant
+    usecase.tick(now)
+    Dashboard::Usecase::RECREATE_DELAYS.each_with_index do |delay, index|
+      now += delay - 1.second
+      usecase.tick(now)
+      repository.created.should eq index + 1
+      now += 1.second
+      usecase.tick(now)
+      now += Dashboard::Usecase::RECREATE_GAP
+      usecase.tick(now)
+      repository.created.should eq index + 2
+    end
+    usecase.tick(now + 1.hour)
+    repository.created.should eq Dashboard::Usecase::RECREATE_DELAYS.size + 1
   end
 
   it "作り直したタブにも、サムネイルと画面を渡す" do
     usecase, repository, _, _ = build
     repository.visible = false
     start = Time.instant
+    recreated = start + Dashboard::Usecase::RECREATE_DELAYS[0] + Dashboard::Usecase::RECREATE_GAP
     usecase.tick(start)
-    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAY)
+    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAYS[0])
+    usecase.tick(recreated)
     repository.visible = true
-    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAY + 1.second)
+    usecase.tick(recreated + 1.second)
     repository.uploads.map(&.[0]).should eq [11_u64, 21_u64, 20_u64]
   end
 
@@ -399,23 +416,50 @@ describe Dashboard::Usecase do
     start = Time.instant
     usecase.tick(start)
     repository.visible = false
-    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAY)
+    usecase.tick(start + 1.hour)
     repository.created.should eq 1
     repository.destroyed.should be_empty
   end
 
-  it "OpenVR を開き直したら、作り直すまでの時間を数え直す" do
+  it "作り直したタブが見えたら、それより後は作り直さない" do
+    usecase, repository, _, _ = build
+    repository.visible = false
+    start = Time.instant
+    recreated = start + Dashboard::Usecase::RECREATE_DELAYS[0] + Dashboard::Usecase::RECREATE_GAP
+    usecase.tick(start)
+    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAYS[0])
+    usecase.tick(recreated)
+    repository.visible = true
+    usecase.tick(recreated + 1.second)
+    repository.visible = false
+    usecase.tick(recreated + 1.hour)
+    repository.created.should eq 2
+  end
+
+  it "消してから作り直すまでの間は、見えていないと答える" do
     usecase, repository, _, _ = build
     repository.visible = false
     start = Time.instant
     usecase.tick(start)
+    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAYS[0])
+    repository.visible = true
+    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAYS[0] + 1.second)
+    usecase.visible?.should be_false
+  end
+
+  it "OpenVR を開き直したら、作り直しを最初から数え直す" do
+    usecase, repository, _, _ = build
+    repository.visible = false
+    start = Time.instant
+    first = Dashboard::Usecase::RECREATE_DELAYS[0]
+    usecase.tick(start)
     repository.generation += 1
     reopened = start + 20.seconds
     usecase.tick(reopened)
-    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAY)
-    repository.created.should eq 2
-    usecase.tick(reopened + Dashboard::Usecase::RECREATE_DELAY)
-    repository.created.should eq 3
+    usecase.tick(start + first)
+    repository.destroyed.should be_empty
+    usecase.tick(reopened + first)
+    repository.destroyed.should eq [20_u64, 21_u64]
   end
 
   it "作れなかった接続では作り直さない" do

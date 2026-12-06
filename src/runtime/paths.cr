@@ -62,6 +62,11 @@ module Runtime
       File.join(state_directory, "detection.json")
     end
 
+    # ダッシュボードのアイコンの「閉じる」で休んでいる間の記録。
+    def self.standby_state_path : String
+      File.join(state_directory, "standby.json")
+    end
+
     # 自動更新の状態（最後に確かめた時刻、戻した版）。
     def self.update_state_path : String
       File.join(state_directory, "update.json")

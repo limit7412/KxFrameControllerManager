@@ -30,9 +30,18 @@ module Dashboard
     # Steam を再起動すると SteamVR も立ち上がり直し、本ツールはつなぎ直してタブを作る。
     # このとき Steam の UI がまだ起動の途中だと、SteamVR にはタブがあるのに Steam のバーに載らない。
     # 実機では、UI がタブの一覧を受け付け始めた 1.7 秒後に作ったタブが載らなかった（2026-12-06）。
-    # 載ったかどうかを OpenVR から直接知る方法は無いので、UI が立ち上がり切る頃に 1 度だけ作り直す。
-    # UI が立ち上がった後に作り直したタブは 90 ミリ秒で載っている。
-    RECREATE_DELAY = 30.seconds
+    # 載ったかどうかを OpenVR から直接知る方法は無いので、時間を空けて作り直す。
+    #
+    # 作り直しは 1 度では足りなかった。Steam の起動から 37 秒後に作ったタブも載らず、
+    # その 30 秒後の作り直しでも載らなかった（2026-12-06）。そこで間隔を延ばしながら数回試す。
+    # 並びは、前にタブを作ってから次に作り直すまでの長さである。
+    # タブが 1 度でも見えたら、載っていると分かるので、残りは試さない。
+    RECREATE_DELAYS = [30.seconds, 60.seconds, 120.seconds, 240.seconds]
+    # タブを消してから作り直すまでに空ける長さ。
+    #
+    # 消してすぐ作ると、Steam の UI は消えたことも作られたことも拾わなかった
+    # （UI のログに Destroyed も Created も出ず、サムネイルを取り直しただけだった）。
+    RECREATE_GAP = 5.seconds
 
     # 常駐の状態を組み立てる。
     property status : Proc(Snapshot) = -> { raise "status が渡されていない" }
@@ -48,6 +57,9 @@ module Dashboard
     property start_update : Proc(Bool) = -> { false }
     # 自動起動を切り替える。切り替えられたら真を返す。
     property set_autostart : Proc(Bool, Bool) = ->(_enabled : Bool) { false }
+    # ダッシュボードのアイコンの「閉じる」を受けて、次に SteamVR が起動するまで休む。
+    # 主ループに伝えるだけで、すぐには休まない。
+    property standby : Proc(Nil) = -> { }
     # 常駐を終える。主ループに終わりを伝えるだけで、すぐには戻らない。
     # 更新が走っていて終えられなければ偽を返す。
     property quit : Proc(Bool) = -> { false }
@@ -69,6 +81,8 @@ module Dashboard
       @armed_at = nil.as(Time::Instant?)
       @canvas = nil.as(Canvas?)
       @recreate_at = nil.as(Time::Instant?)
+      @recreate_count = 0
+      @create_at = nil.as(Time::Instant?)
     end
 
     # 設定 dashboard.enabled を受け取る。無効にされたらタブを消す。
@@ -115,6 +129,8 @@ module Dashboard
       @thumbnail = nil
       @generation = nil
       @recreate_at = nil
+      @recreate_count = 0
+      @create_at = nil
       @visible = false
       @dirty = true
     end
@@ -148,9 +164,8 @@ module Dashboard
       @hits = @view.render(canvas, @state, @config.current)
     end
 
-    # schedule_recreate が真なら、作ったタブを RECREATE_DELAY の後に作り直す予定を立てる。
-    # 偽にするのは、その作り直しで作るときである。
-    private def ensure_overlay(now : Time::Instant, schedule_recreate : Bool = true) : Bool
+    # タブが無ければ作る。作ったら、次に作り直す予定を立てる（RECREATE_DELAYS）。
+    private def ensure_overlay(now : Time::Instant) : Bool
       return false unless @repository.overlay_available?
       generation = @repository.generation
       # 開き直した OpenVR では前のハンドルは使えない。作り直す。
@@ -159,8 +174,13 @@ module Dashboard
         @thumbnail = nil
         @generation = nil
         @recreate_at = nil
+        @recreate_count = 0
+        @create_at = nil
       end
       return true if @main
+      # 作り直しのために消した後は、RECREATE_GAP が過ぎるまで作らない。
+      create_at = @create_at
+      return false if create_at && now < create_at
       return false if @failed_generation == generation
 
       handles = @repository.create_dashboard_overlay(OVERLAY_KEY, OVERLAY_NAME)
@@ -182,12 +202,14 @@ module Dashboard
         @repository.set_overlay_raw(thumbnail, icon.rgba, THUMBNAIL_SIZE, THUMBNAIL_SIZE)
       end
       @dirty = true
-      @recreate_at = schedule_recreate ? now + RECREATE_DELAY : nil
+      @create_at = nil
+      @recreate_at = RECREATE_DELAYS[@recreate_count]?.try { |delay| now + delay }
       Log.info { "設定画面のタブを作った" }
       true
     end
 
-    # 予定の時刻を過ぎていたら、タブを消して作り直す。作り直したら真を返す。
+    # 予定の時刻を過ぎていたら、作り直すためにタブを消す。消したら真を返す。
+    # 作るのは、RECREATE_GAP が過ぎた後の ensure_overlay である。
     #
     # タブが見えたなら、Steam のバーに載っている。バーに載っていないタブは開けないためである。
     # その場合は予定を取り消す。開いている最中のタブを消すことも、これで避けられる。
@@ -199,13 +221,14 @@ module Dashboard
       end
       return false if now < recreate_at
 
-      Log.info { "Steam の起動の途中に作ったタブがバーに載っていない場合に備えて、設定画面のタブを作り直す" }
+      @recreate_count += 1
+      Log.info { "設定画面のタブがバーに載っていない場合に備えて、タブを消して作り直す（#{@recreate_count}/#{RECREATE_DELAYS.size} 回目）" }
       @main.try { |handle| @repository.destroy_overlay(handle) }
       @thumbnail.try { |handle| @repository.destroy_overlay(handle) }
       @main = nil
       @thumbnail = nil
       @recreate_at = nil
-      ensure_overlay(now, schedule_recreate: false)
+      @create_at = now + RECREATE_GAP
       true
     end
 
@@ -224,9 +247,9 @@ module Dashboard
       in .closed?
         # ダッシュボードのアイコンの「閉じる」は SteamVR が出すボタンで、押すまでにアイコンへ
         # ポインタを合わせる手順を踏む。画面の「終了」と違い、2 回押しにはしない。
-        Log.info { "ダッシュボードのアイコンから終了を求められた" }
-        request_quit
-        @dirty = true
+        #
+        # 常駐は終えず、次に SteamVR が起動するまで休む。終えると、次に Frame を起動するまで戻らない。
+        @standby.call
       in .other?
       end
     end
@@ -364,20 +387,13 @@ module Dashboard
 
       @state.armed = nil
       @armed_at = nil
-      Log.info { "設定画面から終了を求められた" }
-      request_quit
-    end
-
-    # 常駐に終了を求め、結末を全般のタブへ出す。
-    private def request_quit : Nil
       unless @quit.call
         # 画面の状態は 1 秒ごとの写しなので、1 回目の後に更新が始まっていることがある。
-        # アイコンの「閉じる」は、画面の状態を見ずに届く。
-        Log.info { "更新が走っているため終了しない" }
         @state.general_message = @view.t("dashboard.quit.busy")
         @state.general_tone = Tone::Warn
         return
       end
+      Log.info { "設定画面から終了を求められた" }
       @state.general_message = @view.t("dashboard.quit.quitting")
       @state.general_tone = Tone::Info
     end

@@ -15,6 +15,7 @@ require "./runtime/i18n"
 require "./runtime/logging"
 require "./runtime/paths"
 require "./runtime/scheduler"
+require "./runtime/standby"
 require "./runtime/steam_client"
 require "./runtime/systemd"
 require "./steamvr/bindings"
@@ -196,6 +197,9 @@ module KxFrameControllerManager
       @config_errors = [] of Config::ValidationError
       # 長押しを検出できる状態かの記録。`status` コマンドが読む。
       @detection = PowerOff::DetectionRecorder.new(PowerOff::DetectionFile.new(Runtime::Paths.detection_state_path), Process.pid)
+      # ダッシュボードのアイコンの「閉じる」で休んでいる状態。前の常駐が休んでいれば引き継ぐ。
+      @standby = Runtime::Standby.new(Runtime::Paths.standby_state_path)
+      @standby_requested = false
       @dashboard = build_dashboard
       wire
 
@@ -221,10 +225,14 @@ module KxFrameControllerManager
 
       until @stop_requested
         reload_config if @reload_requested
-        # ボタンの割り当ての反映は、設定画面のタブが見えていない間に行う。
-        # つなぎ直すとタブが一度消えるため、操作している最中には行わない。
-        rebind if !@dashboard.visible? && @parts.take_rebind
-        @scheduler.step
+        # 「閉じる」で休んでいる間は、SteamVR へつなぎに行かない。
+        unless @standby.check
+          # ボタンの割り当ての反映は、設定画面のタブが見えていない間に行う。
+          # つなぎ直すとタブが一度消えるため、操作している最中には行わない。
+          rebind if !@dashboard.visible? && @parts.take_rebind
+          @scheduler.step
+          enter_standby if @standby_requested
+        end
         record_detection
         sleep @scheduler.poll_interval
       end
@@ -295,6 +303,21 @@ module KxFrameControllerManager
       @dashboard.rebound
     end
 
+    # ダッシュボードのアイコンの「閉じる」を受けて、次に SteamVR が起動するまで休む。
+    #
+    # 閉じる前の後始末は SteamVR の終了を受けたときと同じにする。プロセスは終えない。
+    # 終えると、次に Frame を起動するまで常駐が戻らないためである（Runtime::Standby）。
+    # 更新が走っていても休める。プロセスが動き続けるので、更新は起動の確かめを取り違えない。
+    private def enter_standby : Nil
+      @standby_requested = false
+      Log.info { "ダッシュボードのアイコンから閉じられたため、次に SteamVR が起動するまで休む" }
+      @errors.guard("error.dashboard") { @dashboard.close }
+      @parts.power_off.reset
+      @errors.guard("error.power_save") { @parts.power_save.shutdown }
+      @parts.steamvr.disconnect
+      @standby.enter
+    end
+
     # 設定画面（ダッシュボードのタブ）を組み立てる。
     private def build_dashboard : Dashboard::Usecase
       parts = @parts
@@ -332,6 +355,8 @@ module KxFrameControllerManager
           false
         end
       end
+      # タブの操作を処理している最中に OpenVR を閉じないよう、印を立てるだけにする。主ループが拍の後で休みに入る。
+      dashboard.standby = -> { @standby_requested = true; nil }
       dashboard.canvas_factory = ->(width : Int32, height : Int32) { Dashboard::CairoCanvas.create(width, height).as(Dashboard::Canvas?) }
       dashboard
     end
@@ -762,6 +787,9 @@ module KxFrameControllerManager
     # 常駐のユニットを起動する。設定画面から終えた常駐を戻すのに使う。
     def start : Int32
       return not_installed unless Runtime::Systemd.installed?
+      # 「閉じる」で休んでいる常駐は動いているので、systemd に起動を頼んでも何も起きない。
+      # 休みの記録を消し、常駐にそれを見て休みを終えさせる。
+      Runtime::Standby.clear(Runtime::Paths.standby_state_path)
       if Runtime::Systemd.start
         puts t("service.started")
         0
