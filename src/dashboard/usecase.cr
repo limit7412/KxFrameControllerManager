@@ -25,6 +25,14 @@ module Dashboard
     STATUS_INTERVAL = 1.second
     # 切断の 1 回目を押してから、2 回目を待つ長さ。
     ARM_TIMEOUT = 4.seconds
+    # SteamVR へつながってタブを作ってから、タブを作り直すまでの長さ。
+    #
+    # Steam を再起動すると SteamVR も立ち上がり直し、本ツールはつなぎ直してタブを作る。
+    # このとき Steam の UI がまだ起動の途中だと、SteamVR にはタブがあるのに Steam のバーに載らない。
+    # 実機では、UI がタブの一覧を受け付け始めた 1.7 秒後に作ったタブが載らなかった（2026-12-06）。
+    # 載ったかどうかを OpenVR から直接知る方法は無いので、UI が立ち上がり切る頃に 1 度だけ作り直す。
+    # UI が立ち上がった後に作り直したタブは 90 ミリ秒で載っている。
+    RECREATE_DELAY = 30.seconds
 
     # 常駐の状態を組み立てる。
     property status : Proc(Snapshot) = -> { raise "status が渡されていない" }
@@ -60,6 +68,7 @@ module Dashboard
       @last_status = nil.as(Time::Instant?)
       @armed_at = nil.as(Time::Instant?)
       @canvas = nil.as(Canvas?)
+      @recreate_at = nil.as(Time::Instant?)
     end
 
     # 設定 dashboard.enabled を受け取る。無効にされたらタブを消す。
@@ -81,13 +90,14 @@ module Dashboard
 
     def tick(now : Time::Instant = Time.instant) : Nil
       return unless @enabled
-      return unless ensure_overlay
+      return unless ensure_overlay(now)
       main = @main.not_nil!
 
       # 期限切れの確認は、クリックを処理する前に取り消す。後にすると、4 秒を過ぎた 2 回目で切れてしまう。
       expire_arm(now)
       @repository.poll_overlay_events(main).each { |event| handle(event, now) }
       @visible = @repository.overlay_visible?(main)
+      return if recreate_if_due(now)
 
       return unless @visible
       refresh_status(now)
@@ -104,6 +114,7 @@ module Dashboard
       @main = nil
       @thumbnail = nil
       @generation = nil
+      @recreate_at = nil
       @visible = false
       @dirty = true
     end
@@ -137,7 +148,9 @@ module Dashboard
       @hits = @view.render(canvas, @state, @config.current)
     end
 
-    private def ensure_overlay : Bool
+    # schedule_recreate が真なら、作ったタブを RECREATE_DELAY の後に作り直す予定を立てる。
+    # 偽にするのは、その作り直しで作るときである。
+    private def ensure_overlay(now : Time::Instant, schedule_recreate : Bool = true) : Bool
       return false unless @repository.overlay_available?
       generation = @repository.generation
       # 開き直した OpenVR では前のハンドルは使えない。作り直す。
@@ -145,6 +158,7 @@ module Dashboard
         @main = nil
         @thumbnail = nil
         @generation = nil
+        @recreate_at = nil
       end
       return true if @main
       return false if @failed_generation == generation
@@ -168,7 +182,30 @@ module Dashboard
         @repository.set_overlay_raw(thumbnail, icon.rgba, THUMBNAIL_SIZE, THUMBNAIL_SIZE)
       end
       @dirty = true
+      @recreate_at = schedule_recreate ? now + RECREATE_DELAY : nil
       Log.info { "設定画面のタブを作った" }
+      true
+    end
+
+    # 予定の時刻を過ぎていたら、タブを消して作り直す。作り直したら真を返す。
+    #
+    # タブが見えたなら、Steam のバーに載っている。バーに載っていないタブは開けないためである。
+    # その場合は予定を取り消す。開いている最中のタブを消すことも、これで避けられる。
+    private def recreate_if_due(now : Time::Instant) : Bool
+      recreate_at = @recreate_at || return false
+      if @visible
+        @recreate_at = nil
+        return false
+      end
+      return false if now < recreate_at
+
+      Log.info { "Steam の起動の途中に作ったタブがバーに載っていない場合に備えて、設定画面のタブを作り直す" }
+      @main.try { |handle| @repository.destroy_overlay(handle) }
+      @thumbnail.try { |handle| @repository.destroy_overlay(handle) }
+      @main = nil
+      @thumbnail = nil
+      @recreate_at = nil
+      ensure_overlay(now, schedule_recreate: false)
       true
     end
 

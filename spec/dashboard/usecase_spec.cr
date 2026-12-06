@@ -349,6 +349,55 @@ describe Dashboard::Usecase do
     repository.created.should eq 2
   end
 
+  it "見えないまま時間が経ったら、1 度だけタブを作り直す" do
+    usecase, repository, _, _ = build
+    repository.visible = false
+    start = Time.instant
+    usecase.tick(start)
+    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAY - 1.second)
+    repository.created.should eq 1
+    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAY)
+    repository.destroyed.should eq [10_u64, 11_u64]
+    repository.created.should eq 2
+    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAY * 3)
+    repository.created.should eq 2
+  end
+
+  it "作り直したタブにも、サムネイルと画面を渡す" do
+    usecase, repository, _, _ = build
+    repository.visible = false
+    start = Time.instant
+    usecase.tick(start)
+    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAY)
+    repository.visible = true
+    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAY + 1.second)
+    repository.uploads.map(&.[0]).should eq [11_u64, 21_u64, 20_u64]
+  end
+
+  it "タブが見えたら、作り直さない" do
+    usecase, repository, _, _ = build
+    start = Time.instant
+    usecase.tick(start)
+    repository.visible = false
+    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAY)
+    repository.created.should eq 1
+    repository.destroyed.should be_empty
+  end
+
+  it "OpenVR を開き直したら、作り直すまでの時間を数え直す" do
+    usecase, repository, _, _ = build
+    repository.visible = false
+    start = Time.instant
+    usecase.tick(start)
+    repository.generation += 1
+    reopened = start + 20.seconds
+    usecase.tick(reopened)
+    usecase.tick(start + Dashboard::Usecase::RECREATE_DELAY)
+    repository.created.should eq 2
+    usecase.tick(reopened + Dashboard::Usecase::RECREATE_DELAY)
+    repository.created.should eq 3
+  end
+
   it "作れなかった接続では作り直さない" do
     usecase, repository, _, _ = build
     repository.fail_create = true
