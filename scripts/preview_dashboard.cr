@@ -38,6 +38,7 @@ snapshot = Dashboard::Snapshot.new(
   config_errors: [] of String,
   update: update,
   autostart: true,
+  oyasumivr: Dashboard::OyasumiVRStatus.new("running", "26.11.3", true),
 )
 
 translate = ->(key : String, vars : Hash(String, String)) { Runtime::I18n.t(key, vars) }
@@ -45,6 +46,7 @@ names = Runtime::I18n::CODES.to_h { |code| {code, Runtime::I18n.native_name(code
 view = Dashboard::View.new(translate, "0.2.0", names)
 root = Config::Root.default
 root.input.left_button = "dpad_right"
+root.oyasumivr.delegate = true
 
 Runtime::I18n::CODES.each do |code|
   Runtime::I18n.locale = code

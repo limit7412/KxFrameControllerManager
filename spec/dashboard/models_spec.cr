@@ -19,6 +19,14 @@ describe Dashboard::Editor do
     apply(changed, "power_off.enabled").power_off.enabled.should be_true
   end
 
+  it "明るさを OyasumiVR に任せるかは、押すたびに反転する" do
+    root = Config::Root.default
+    changed = apply(root, "oyasumivr.delegate")
+    changed.oyasumivr.delegate.should be_true
+    root.oyasumivr.delegate.should be_false
+    apply(changed, "oyasumivr.delegate").oyasumivr.delegate.should be_false
+  end
+
   it "ボタンはその手で選べるものを順に回す" do
     root = Config::Root.default
     apply(root, "input.left_button").input.left_button.should eq "dpad_up"

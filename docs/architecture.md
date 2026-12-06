@@ -25,6 +25,10 @@ src/
     models.cr                        変えるキー、読んだ値、戻すための記録
     repository.cr                    設定値と記録ファイルの抽象、記録ファイルの実装
     usecase.cr                       入る、戻る、戻し忘れの回復
+  oyasumivr/                       OyasumiVR との連携
+    models.cr                        helper の状態と版
+    repository.cr                    helper の状態を調べる抽象と、ファイルと /proc から調べる実装
+    usecase.cr                       状態の使い回し、明るさを任せるかの判定
   frame_link/                      27062 との通信
     codec.cr                         メッセージの符号化と復号
     websocket_repository.cr          要求ごとに張る WebSocket
@@ -78,6 +82,7 @@ scripts/                           build.sh / verify.sh / package.sh
 
 - `power_off` は他のどのコンテキストにも依存しない。ただし設定の型（`config/models`）だけは参照する。
 - `power_save` は `power_off` の `DisconnectRepository` を使う。入る直前と省電力中に 27062 の一覧を確かめるためである。
+- `oyasumivr` は設定の型（`config/models`）だけを参照する。`power_save` は `oyasumivr` を知らず、明るさを任せているかは `main.cr` が渡す Proc で受け取る。
 - `steamvr` は `power_off` の `InputRepository`、`HapticRepository`、`DeviceRepository` と、`power_save` の `SettingsRepository` を、`frame_link` は `DisconnectRepository` を継承して実装する。
 - `runtime` は usecase を呼ぶだけで、ロジックを持たない。`runtime/systemd` は `update` の `ServiceControl` を継承して実装する。自動更新が常駐のユニットを再起動するためである。
 - `dashboard` は `steamvr` の repository（オーバーレイの部分）、`config` の usecase、`power_off` の型だけを参照する。常駐の部品には `main.cr` が渡す Proc を通して触れる。

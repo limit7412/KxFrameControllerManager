@@ -31,6 +31,9 @@ CLI は設定ファイルを書き出さず、無いときや不正なときは�
     "performance_profile": true,
     "fade_ms": 2000
   },
+  "oyasumivr": {
+    "delegate": false
+  },
   "input": {
     "priority": "normal",
     "poll_interval_ms": 20,
@@ -123,6 +126,37 @@ CLI は設定ファイルを書き出さず、無いときや不正なときは�
 
 戻せずに終わったときはファイルが残り、次に常駐が SteamVR へつながったときに戻す。
 元が未設定だったキーは、値を書き戻さずにキーを消す。
+
+## oyasumivr
+
+[OyasumiVR](https://github.com/Raphiiko/OyasumiVR) と併用するときの設定。
+
+| キー | 既定 | 範囲 | 意味 |
+| --- | --- | --- | --- |
+| `delegate` | `false` | | OyasumiVR の helper が動いている間、画面の明るさを OyasumiVR に任せるか |
+
+OyasumiVR は PC で動き、ヘッドセットへ入れた helper（`oyasumivr-frame-helper`）を通して画面の明るさ（`steamvr/analogGain`）を変える。
+本ツールの省電力も同じキーを書き換えるため、`power_save.brightness` を有効にして併用すると、片方が下げている途中の値をもう片方が「元の明るさ」として覚え、後で書き戻すことがある。
+
+`delegate` を `true` にすると、helper が動いている間は、省電力へ入っても明るさを変えない。
+このとき `power_save.brightness`、`brightness_gain`、`fade_ms` は使われず、明るさは OyasumiVR の設定に従う。
+描画のプロファイルの切り替え（`power_save.performance_profile`）と、コントローラーの切断は変わらない。
+
+任せるかを見るのは、省電力へ入るときである。
+本ツールが明るさを下げた後で任せることになった場合、下げた明るさは本ツールが元へ戻す。
+
+helper の状態は次のように調べる。helper の通信の口（38440）には尋ねない。
+
+- 入っているか: `~/.local/share/oyasumivr_helper/current/oyasumivr-frame-helper` があるか
+- 版: `current` のリンク先（`releases/<版>`）の名前
+- 動いているか: 実行ファイルの名前が `oyasumivr-frame-helper` のプロセスがあるか
+
+調べた結果は 5 秒のあいだ使い回す。
+状態と版は、設定画面の「連携」のタブと `status` コマンドで見られる。
+
+既定を `false` にしてあるのは、helper が PC とつながっていなくても動き続けるためである。
+本ツールからは、helper が動いていることは分かっても、OyasumiVR が今つながっているかは分からない。
+既定で任せると、ヘッドセットだけで使っていて OyasumiVR が明るさを変えない間も、省電力で明るさが下がらなくなる。
 
 ## input
 

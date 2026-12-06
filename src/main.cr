@@ -8,6 +8,7 @@ require "./frame_link/websocket_repository"
 require "./power_off/detection"
 require "./power_off/usecase"
 require "./power_save/usecase"
+require "./oyasumivr/usecase"
 require "./runtime/cli"
 require "./runtime/desktop_entry"
 require "./runtime/i18n"
@@ -90,6 +91,7 @@ module KxFrameControllerManager
     getter power_off : PowerOff::Usecase
     getter power_save : PowerSave::Usecase
     getter settings : SteamVR::SettingsRepository
+    getter oyasumivr : OyasumiVR::Usecase
 
     def initialize(root : Config::Root)
       # 既定バインドを書き換えたら、SteamVR へつなぎ直して読ませる。apply が立て、常駐の主ループが見る。
@@ -123,6 +125,12 @@ module KxFrameControllerManager
         @link,
         root.power_save,
       )
+      @oyasumivr = OyasumiVR::Usecase.new(
+        OyasumiVR::FileHelperRepository.new(Runtime::Paths.oyasumivr_helper_directory),
+        root.oyasumivr,
+      )
+      oyasumivr = @oyasumivr
+      @power_save.brightness_delegated = -> { oyasumivr.delegating? }
       apply(root)
     end
 
@@ -134,6 +142,7 @@ module KxFrameControllerManager
       @link.port = root.frame_link.port
       @power_off.apply(root.power_off, root.feedback)
       @power_save.apply(root.power_save)
+      @oyasumivr.apply(root.oyasumivr)
 
       files = action_files(root.input)
       unless files == @steamvr.action_files
@@ -347,7 +356,14 @@ module KxFrameControllerManager
         config_errors: @config_errors.map { |error| KxFrameControllerManager.describe(error) },
         update: update_status,
         autostart: Runtime::Systemd.installed? ? Runtime::Systemd.autostart_enabled? : nil,
+        oyasumivr: oyasumivr_status,
       )
+    end
+
+    private def oyasumivr_status : Dashboard::OyasumiVRStatus
+      oyasumivr = @parts.oyasumivr
+      helper = oyasumivr.status
+      Dashboard::OyasumiVRStatus.new(helper.state.to_s.underscore, helper.version, oyasumivr.delegating?)
     end
 
     # 自動更新が残した状態を、設定画面へ見せる形にする。
@@ -537,9 +553,20 @@ module KxFrameControllerManager
 
         detectable = print_detection
         puts t("status.power_save_pending") if File.exists?(Runtime::Paths.power_save_state_path)
+        print_oyasumivr(parts)
         puts t("status.dashboard") if @root.dashboard.enabled
         list && detectable ? 0 : 1
       end
+    end
+
+    # OyasumiVR の helper が入っていれば、その状態と版を表示する。
+    # 入っていなければ何も出さない。OyasumiVR を使わない人には関わりの無い行である。
+    private def print_oyasumivr(parts : Parts) : Nil
+      helper = parts.oyasumivr.status
+      return if helper.state.not_installed?
+      puts t("status.oyasumivr_#{helper.state.to_s.underscore}", {"version" => helper.version || "-"})
+      return unless @root.oyasumivr.delegate
+      puts t(helper.state.running? ? "status.oyasumivr_delegating" : "status.oyasumivr_not_delegating")
     end
 
     # 常駐が長押しを検出できる状態かを、常駐が残した記録から表示する。

@@ -67,6 +67,21 @@ module Config
     end
   end
 
+  # oyasumivr セクション。OyasumiVR との連携。
+  class OyasumiVRSection
+    include JSON::Serializable
+
+    # OyasumiVR の helper が動いている間、画面の明るさを OyasumiVR に任せるか。
+    # 真なら、その間は省電力で明るさ（analogGain）を変えない。描画のプロファイルと切断は変わらない。
+    #
+    # 既定は偽とする。helper は PC とつながっていなくても動き続けるため、
+    # 既定で任せると、ヘッドセットだけで使っているときに明るさが下がらなくなる。
+    property delegate : Bool = false
+
+    def initialize
+    end
+  end
+
   # input セクション（仕様書 3.1 節、3.2 節）。
   class InputSection
     include JSON::Serializable
@@ -155,6 +170,7 @@ module Config
 
     property power_off : PowerOffSection = PowerOffSection.new
     property power_save : PowerSaveSection = PowerSaveSection.new
+    property oyasumivr : OyasumiVRSection = OyasumiVRSection.new
     property input : InputSection = InputSection.new
     property feedback : FeedbackSection = FeedbackSection.new
     property steamvr : SteamVRSection = SteamVRSection.new

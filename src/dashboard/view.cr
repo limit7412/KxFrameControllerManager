@@ -11,6 +11,8 @@ module Dashboard
     Hold
     # 振動と省電力。
     Power
+    # ほかのツールとの連携。今は OyasumiVR だけを持つ。
+    Integration
     # 自動更新。
     Update
     # 表示言語。
@@ -27,7 +29,7 @@ module Dashboard
 
   # 押せる場所 1 つ。action は usecase が読み分ける綴りである。
   #
-  # - "tab:hold" / "tab:power" / "tab:update" / "tab:general"
+  # - "tab:hold" / "tab:power" / "tab:integration" / "tab:update" / "tab:general"
   # - "disconnect:left" / "disconnect:right" / "disconnect:both"
   # - "update:check"（新しい版があるかだけを見る） / "update:run"（今すぐ更新する）
   # - "autostart"（自動起動を切り替える） / "quit"（常駐を終える）
@@ -89,10 +91,11 @@ module Dashboard
     BUTTON     = Color.hex(0x2a2f39)
 
     # 右の列の設定の並び。
-    HOLD_FIELDS    = %w[power_off.enabled input.left_button input.right_button power_off.hold_ms power_off.warn_ms power_off.cooldown_ms power_off.target input.priority]
-    POWER_FIELDS   = %w[feedback.haptics feedback.amplitude power_save.enabled power_save.delay_s power_save.brightness power_save.brightness_gain power_save.fade_ms power_save.performance_profile]
-    UPDATE_FIELDS  = %w[update.auto_update update.check_interval_h]
-    GENERAL_FIELDS = %w[language]
+    HOLD_FIELDS        = %w[power_off.enabled input.left_button input.right_button power_off.hold_ms power_off.warn_ms power_off.cooldown_ms power_off.target input.priority]
+    POWER_FIELDS       = %w[feedback.haptics feedback.amplitude power_save.enabled power_save.delay_s power_save.brightness power_save.brightness_gain power_save.fade_ms power_save.performance_profile]
+    INTEGRATION_FIELDS = %w[oyasumivr.delegate]
+    UPDATE_FIELDS      = %w[update.auto_update update.check_interval_h]
+    GENERAL_FIELDS     = %w[language]
 
     LEFT_X       =  24.0
     LEFT_W       = 380.0
@@ -111,6 +114,8 @@ module Dashboard
 
     # 長い文字列を枠へ収めるとき、ここまでは字を小さくする。それでも収まらなければ末尾を「…」で切る。
     MIN_FIT_RATIO = 0.72
+    # 字を小さくするときに、枠の幅に対して残す余裕。
+    FIT_MARGIN = 0.97
 
     # language_names は設定 language の値（ja など）と、その言語での名前（日本語 など）の対応である。
     def initialize(@translate : Proc(String, Hash(String, String), String), @version : String,
@@ -136,14 +141,18 @@ module Dashboard
       disconnect(canvas, state, hits)
       tabs(canvas, state.tab, hits)
       fields = case state.tab
-               in .hold?    then HOLD_FIELDS
-               in .power?   then POWER_FIELDS
-               in .update?  then UPDATE_FIELDS
-               in .general? then GENERAL_FIELDS
+               in .hold?        then HOLD_FIELDS
+               in .power?       then POWER_FIELDS
+               in .integration? then INTEGRATION_FIELDS
+               in .update?      then UPDATE_FIELDS
+               in .general?     then GENERAL_FIELDS
                end
+      # 連携のタブは、連携先ごとの小見出しの下に項目を並べる。
+      fields_top = state.tab.integration? ? FIELDS_TOP + SECTION_H : FIELDS_TOP
       fields.each_with_index do |key, index|
-        row(canvas, root, state.snapshot, key, FIELDS_TOP + index * ROW_H, hits)
+        row(canvas, root, state.snapshot, key, fields_top + index * ROW_H, hits)
       end
+      integration_panel(canvas, state) if state.tab.integration?
       update_panel(canvas, state, root, hits) if state.tab.update?
       general_panel(canvas, state, hits) if state.tab.general?
       footer(canvas, state)
@@ -228,7 +237,8 @@ module Dashboard
     end
 
     private def tabs(canvas : Canvas, current : Tab, hits : Array(Hit)) : Nil
-      width = RIGHT_W / Tab.values.size
+      # 幅は整数へ切り捨てる。端数があると、隣り合うタブの押せる場所が丸めの誤差で重なる。
+      width = (RIGHT_W / Tab.values.size).floor
       Tab.each do |tab|
         x = RIGHT_X + tab.value * width
         selected = tab == current
@@ -298,6 +308,11 @@ module Dashboard
             canvas.text(RIGHT_X + 8, top + index * 22, line, SMALL_SIZE, WARN)
           end
         end
+      elsif state.tab.integration?
+        # 説明は項目のすぐ下の枠に出す。
+      elsif state.tab.power? && state.snapshot.try(&.oyasumivr.delegating)
+        # 「明るさを下げる」を ON にしても下がらない理由を、その項目のあるタブで伝える。
+        note(canvas, y, t("dashboard.power_save_delegated_note"), WARN)
       else
         key = case state.tab
               when .hold?   then "dashboard.binding_note"
@@ -323,7 +338,8 @@ module Dashboard
                          width : Float64, bold : Bool = false, align : Align = Align::Left) : Nil
       fitted = size
       natural = canvas.text_width(text, size, bold)
-      fitted = Math.max(size * width / natural, size * MIN_FIT_RATIO) if natural > width
+      # 幅ちょうどを狙うと、小さくした字の幅が比例からわずかに外れて収まらず、収まるはずの文字列まで切られる。
+      fitted = Math.max(size * width / natural * FIT_MARGIN, size * MIN_FIT_RATIO) if natural > width
       canvas.text(x, y, truncate(canvas, text, fitted, width, bold), fitted, color, bold: bold, align: align)
     end
 
@@ -346,6 +362,7 @@ module Dashboard
       when "power_save.enabled"             then root.power_save.enabled.to_s
       when "power_save.brightness"          then root.power_save.brightness.to_s
       when "power_save.performance_profile" then root.power_save.performance_profile.to_s
+      when "oyasumivr.delegate"             then root.oyasumivr.delegate.to_s
       when "update.auto_update"             then root.update.auto_update.to_s
       else                                       ""
       end
@@ -441,6 +458,51 @@ module Dashboard
         wrap(canvas, message, RIGHT_W - 40, SMALL_SIZE).first(2).each_with_index do |line, index|
           canvas.text(RIGHT_X + 20, buttons_top + 82 + index * 22, line, SMALL_SIZE, color)
         end
+      end
+    end
+
+    # 連携のタブの小見出しの高さ。
+    SECTION_H = 40.0
+    # OyasumiVR の小見出し。製品の名前なので訳さない。
+    OYASUMIVR_HEADING = "OyasumiVR"
+
+    # 連携のタブのうち、項目の行のほか。OyasumiVR の小見出しを上に置き、
+    # 項目の下の枠に helper の状態と版、明るさを今どちらが変えるかを並べて、任せたときの動きを説明する。
+    #
+    # 連携先が増えたら、小見出しと項目と枠の組を下へ足す。
+    private def integration_panel(canvas : Canvas, state : ViewState) : Nil
+      canvas.text(RIGHT_X + 8, FIELDS_TOP + SECTION_H / 2, OYASUMIVR_HEADING, HEADING_SIZE, TEXT, bold: true)
+      canvas.line(RIGHT_X, FIELDS_TOP + SECTION_H, RIGHT_X + RIGHT_W, FIELDS_TOP + SECTION_H, LINE, 1.0)
+      top = FIELDS_TOP + SECTION_H + INTEGRATION_FIELDS.size * ROW_H + 12
+      canvas.fill_rect(RIGHT_X, top, RIGHT_W, 300.0, PANEL, 14.0)
+      status = state.snapshot.try(&.oyasumivr)
+      return canvas.text(RIGHT_X + 20, top + 32, t("dashboard.loading"), BODY_SIZE, MUTED) unless status
+
+      helper_color = case status.state
+                     when "running" then OK
+                     when "stopped" then WARN
+                     else                MUTED
+                     end
+      info = [
+        {t("dashboard.oyasumivr.helper"), t("dashboard.oyasumivr.helper.#{status.state}"), helper_color},
+      ]
+      unless status.state == "not_installed"
+        info << {t("dashboard.oyasumivr.version"), status.version || t("dashboard.oyasumivr.version_unknown"), TEXT}
+      end
+      info << if status.delegating
+        {t("dashboard.oyasumivr.brightness"), t("dashboard.oyasumivr.brightness.delegated"), ACCENT}
+      else
+        {t("dashboard.oyasumivr.brightness"), t("dashboard.oyasumivr.brightness.own"), TEXT}
+      end
+
+      info.each_with_index do |(label, value, color), index|
+        y = top + 32 + index * 40
+        fit_text(canvas, RIGHT_X + 20, y, label, BODY_SIZE, MUTED, 172.0)
+        fit_text(canvas, RIGHT_X + 200, y, value, BODY_SIZE, color, RIGHT_W - 220)
+      end
+
+      wrap(canvas, t("dashboard.oyasumivr.note"), RIGHT_W - 40, SMALL_SIZE).first(6).each_with_index do |line, index|
+        canvas.text(RIGHT_X + 20, top + 160 + index * 22, line, SMALL_SIZE, MUTED)
       end
     end
 
