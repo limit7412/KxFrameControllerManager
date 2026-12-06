@@ -605,6 +605,21 @@ describe PowerSave::Usecase do
       store.saved.should be_nil
     end
 
+    it "描画のプロファイルを戻せなくても、ほかから変えられた明るさはやり直しで上書きしない" do
+      usecase, settings, store, _ = build
+      enter(usecase)
+      settings.floats["steamvr/analogGain"] = 0.9
+      settings.unwritable << "steamvr/performanceProfile"
+      usecase.tick(true)
+      store.saved.not_nil!.values.map(&.key).should eq ["performanceProfile"]
+
+      settings.unwritable.clear
+      usecase.tick(true)
+      settings.floats["steamvr/analogGain"].should eq 0.9
+      settings.strings["steamvr/performanceProfile"].should eq "Performance"
+      store.saved.should be_nil
+    end
+
     it "元が未設定だったキーも、ほかから変えられていれば消さない" do
       usecase, settings, store, _ = build
       settings.floats.delete("steamvr/analogGain")

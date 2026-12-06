@@ -616,6 +616,9 @@ module PowerSave
         @store.delete
         return true
       end
+      # 戻せなかった値だけを残す。ほかから変えられて戻さないと決めた明るさを残すと、
+      # やり直すときには比べる値が無く、相手の決めた明るさを上書きする。
+      @store.save(SavedState.new(failed))
       Log.error { "#{failed.map(&.key).join(", ")} を戻せなかった。次に SteamVR へつながったときにやり直す" }
       false
     end
