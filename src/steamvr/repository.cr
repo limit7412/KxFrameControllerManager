@@ -28,6 +28,8 @@ module SteamVR
     MouseButtonUp
     # タブが見えるようになった。
     Shown
+    # ダッシュボードのアイコンに出る「閉じる」が押された。
+    Closed
     Other
   end
 
@@ -119,6 +121,7 @@ module SteamVR
     end
 
     # 幅（メートル）、マウスでの操作、マウスの座標の大きさをまとめて決める。
+    # ダッシュボードのアイコンに「閉じる」を出すことも、ここで頼む。
     def configure_overlay(handle : UInt64, width_m : Float32, mouse_width : Int32, mouse_height : Int32) : Bool
       false
     end
