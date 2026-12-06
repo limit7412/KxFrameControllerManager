@@ -555,4 +555,220 @@ describe PowerSave::Usecase do
       usecase.state.should eq PowerSave::Usecase::State::Idle
     end
   end
+
+  # 明るさは OyasumiVR などほかのツールも書く。本ツールが最後に書いた値と違っていれば、手を引く（issue #28）。
+  describe "ほかからの明るさの変更" do
+    it "省電力中にほかから変えられた明るさは戻さず、描画のプロファイルだけを戻す" do
+      usecase, settings, store, _ = build
+      enter(usecase)
+      settings.floats["steamvr/analogGain"].should eq 0.4
+
+      settings.floats["steamvr/analogGain"] = 0.9
+      settings.writes.clear
+      usecase.tick(true)
+
+      usecase.state.should eq PowerSave::Usecase::State::Idle
+      settings.floats["steamvr/analogGain"].should eq 0.9
+      settings.writes.should eq ["steamvr/performanceProfile"]
+      settings.strings["steamvr/performanceProfile"].should eq "Performance"
+      store.saved.should be_nil
+    end
+
+    it "32 ビットへ丸めた分の違いは、変えられたとみなさない" do
+      usecase, settings, _, _ = build
+      enter(usecase)
+      settings.floats["steamvr/analogGain"] = 0.4_f32.to_f64
+
+      usecase.tick(true)
+      settings.floats["steamvr/analogGain"].should eq 1.3
+    end
+
+    it "今の明るさを読めないときは、今までどおり戻す" do
+      usecase, settings, store, _ = build
+      enter(usecase)
+      settings.floats["steamvr/analogGain"] = 0.9
+      settings.unreadable << "steamvr/analogGain"
+
+      usecase.tick(true)
+      settings.floats["steamvr/analogGain"].should eq 1.3
+      store.saved.should be_nil
+    end
+
+    it "shutdown でも、ほかから変えられた明るさは戻さない" do
+      usecase, settings, store, _ = build
+      enter(usecase)
+      settings.floats["steamvr/analogGain"] = 0.9
+
+      usecase.shutdown
+      settings.floats["steamvr/analogGain"].should eq 0.9
+      settings.strings["steamvr/performanceProfile"].should eq "Performance"
+      store.saved.should be_nil
+    end
+
+    it "描画のプロファイルを戻せなくても、ほかから変えられた明るさはやり直しで上書きしない" do
+      usecase, settings, store, _ = build
+      enter(usecase)
+      settings.floats["steamvr/analogGain"] = 0.9
+      settings.unwritable << "steamvr/performanceProfile"
+      usecase.tick(true)
+      store.saved.not_nil!.values.map(&.key).should eq ["performanceProfile"]
+
+      settings.unwritable.clear
+      usecase.tick(true)
+      settings.floats["steamvr/analogGain"].should eq 0.9
+      settings.strings["steamvr/performanceProfile"].should eq "Performance"
+      store.saved.should be_nil
+    end
+
+    it "元が未設定だったキーも、ほかから変えられていれば消さない" do
+      usecase, settings, store, _ = build
+      settings.floats.delete("steamvr/analogGain")
+      enter(usecase)
+      settings.floats["steamvr/analogGain"] = 0.9
+
+      usecase.tick(true)
+      settings.removed.should be_empty
+      settings.floats["steamvr/analogGain"].should eq 0.9
+      store.saved.should be_nil
+    end
+
+    it "手を引いた後に入り直したら、そのときの明るさを元の値として扱う" do
+      usecase, settings, _, _ = build
+      enter(usecase)
+      settings.floats["steamvr/analogGain"] = 0.9
+      usecase.tick(true)
+
+      enter(usecase, Time.instant + 60.seconds)
+      settings.floats["steamvr/analogGain"].should eq 0.4
+      usecase.tick(true)
+      settings.floats["steamvr/analogGain"].should eq 0.9
+    end
+
+    it "下げ始める前にほかが下げていたら、1 回も書かずに描画のプロファイルだけを切り替える" do
+      usecase, settings, store, _ = build(fade_ms: 2000)
+      base = Time.instant
+      enter(usecase, base)
+      start = base + 10.seconds
+
+      # OyasumiVR が下げている途中に入った場合。入るときに読んだ 1.3 から、次に読むまでに値が進む。
+      settings.floats["steamvr/analogGain"] = 1.2
+      usecase.tick(false, start + 100.milliseconds)
+
+      usecase.active?.should be_true
+      settings.writes.should eq ["steamvr/performanceProfile"]
+      settings.strings["steamvr/performanceProfile"].should eq "Playtime"
+      store.saved.not_nil!.values.map(&.key).should eq ["performanceProfile"]
+
+      # 相手が下げ続けても書かない。戻るときも、相手が決めた明るさを残す。
+      settings.floats["steamvr/analogGain"] = 0.7
+      usecase.tick(false, start + 2.seconds)
+      usecase.tick(true, start + 60.seconds)
+      settings.floats["steamvr/analogGain"].should eq 0.7
+      settings.writes.should_not contain "steamvr/analogGain"
+      settings.strings["steamvr/performanceProfile"].should eq "Performance"
+      usecase.state.should eq PowerSave::Usecase::State::Idle
+      store.saved.should be_nil
+    end
+
+    it "下げている途中でほかから変えられたら、そこで書くのをやめる" do
+      usecase, settings, store, _ = build(fade_ms: 2000)
+      base = Time.instant
+      enter(usecase, base)
+      start = base + 10.seconds
+      usecase.tick(false, start + 1.second)
+      (settings.floats["steamvr/analogGain"] < 1.3).should be_true
+
+      settings.floats["steamvr/analogGain"] = 1.0
+      settings.writes.clear
+      usecase.tick(false, start + 1100.milliseconds)
+      usecase.tick(false, start + 2.seconds)
+
+      settings.floats["steamvr/analogGain"].should eq 1.0
+      settings.writes.should eq ["steamvr/performanceProfile"]
+      store.saved.not_nil!.values.map(&.key).should eq ["performanceProfile"]
+    end
+
+    it "下げきる最後の書き込みの前にも確かめる" do
+      usecase, settings, _, _ = build(fade_ms: 2000)
+      base = Time.instant
+      enter(usecase, base)
+      start = base + 10.seconds
+      usecase.tick(false, start + 1.second)
+
+      settings.floats["steamvr/analogGain"] = 1.0
+      usecase.tick(false, start + 2.seconds)
+      settings.floats["steamvr/analogGain"].should eq 1.0
+      settings.strings["steamvr/performanceProfile"].should eq "Playtime"
+    end
+
+    it "変える値が明るさだけなら、手を引いたときにファイルを消す" do
+      usecase, settings, store, _ = build(fade_ms: 2000)
+      usecase.apply(Config::PowerSaveSection.from_json(%({"enabled": true, "brightness": true, "performance_profile": false, "fade_ms": 2000})))
+      base = Time.instant
+      enter(usecase, base)
+      store.saved.not_nil!.values.map(&.key).should eq ["analogGain"]
+
+      settings.floats["steamvr/analogGain"] = 1.2
+      usecase.tick(false, base + 10.seconds + 100.milliseconds)
+      usecase.active?.should be_true
+      settings.writes.should be_empty
+      store.saved.should be_nil
+    end
+
+    it "下げている途中でほかから変えられた直後につながっても、明るさは戻さない" do
+      usecase, settings, store, _ = build(fade_ms: 2000)
+      base = Time.instant
+      enter(usecase, base)
+      start = base + 10.seconds
+      usecase.tick(false, start + 1.second)
+
+      settings.floats["steamvr/analogGain"] = 1.0
+      settings.writes.clear
+      usecase.tick(true, start + 1050.milliseconds)
+
+      usecase.state.should eq PowerSave::Usecase::State::Idle
+      settings.floats["steamvr/analogGain"].should eq 1.0
+      settings.writes.should be_empty
+      store.saved.should be_nil
+    end
+
+    it "下げきった後でほかから変えられていたら、上げるフェードを始めない" do
+      usecase, settings, store, _ = build(fade_ms: 2000)
+      base = Time.instant
+      enter(usecase, base)
+      start = base + 10.seconds
+      usecase.tick(false, start + 2.seconds)
+      settings.floats["steamvr/analogGain"].should eq 0.4
+
+      settings.floats["steamvr/analogGain"] = 0.9
+      usecase.tick(true, start + 60.seconds)
+
+      usecase.state.should eq PowerSave::Usecase::State::Idle
+      settings.floats["steamvr/analogGain"].should eq 0.9
+      settings.strings["steamvr/performanceProfile"].should eq "Performance"
+      store.saved.should be_nil
+    end
+
+    it "上げている途中でほかから変えられたら、そこで書くのをやめる" do
+      usecase, settings, store, _ = build(fade_ms: 2000)
+      base = Time.instant
+      enter(usecase, base)
+      start = base + 10.seconds
+      usecase.tick(false, start + 2.seconds)
+
+      back = start + 60.seconds
+      usecase.tick(true, back)
+      usecase.tick(true, back)
+      usecase.tick(true, back + 700.milliseconds)
+      (0.4 < settings.floats["steamvr/analogGain"] < 1.3).should be_true
+
+      settings.floats["steamvr/analogGain"] = 0.6
+      usecase.tick(true, back + 800.milliseconds)
+      usecase.tick(true, back + 2.seconds)
+
+      settings.floats["steamvr/analogGain"].should eq 0.6
+      usecase.state.should eq PowerSave::Usecase::State::Idle
+      store.saved.should be_nil
+    end
+  end
 end

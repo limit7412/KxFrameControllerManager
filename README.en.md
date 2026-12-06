@@ -97,9 +97,11 @@ Brightness fades down over about 2 seconds and comes back in about 0.5 seconds. 
 ### Using it together with OyasumiVR
 
 [OyasumiVR](https://github.com/Raphiiko/OyasumiVR) also changes the screen brightness of the Steam Frame.
-If you use it while "Lower the brightness" is on, both tools write the same brightness setting, and the brightness after you wake up can end up at an unintended value.
+If you use it while "Lower the brightness" is on, both tools write the same brightness setting.
+Once this tool sees that something else has changed the brightness, it stops changing it and does not restore the original value either.
+Even so, the brightness while you sleep can differ depending on which tool starts lowering it first.
 
-When you use both, turn on "Leave brightness to OyasumiVR" under "OyasumiVR" in the "Integration" tab.
+To keep the brightness exactly as OyasumiVR sets it, turn on "Leave brightness to OyasumiVR" under "OyasumiVR" in the "Integration" tab.
 While the helper that OyasumiVR installs on the headset is running, this tool then does not change the brightness during power saving.
 Power-saving rendering and long-press disconnecting stay the same.
 
