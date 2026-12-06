@@ -21,6 +21,11 @@ module PowerSave
   # 描画のプロファイルは切り替えの直後に 0.5 秒ほど画面が暗転する（実機、2026-11-17）。
   # 段階的には変えられないので、暗い間に切り替える。
   # 入るときは明るさを下げきってから切り替え、戻るときは切り替えてから明るさを上げる。
+  #
+  # 明るさは、書く前に必ず読む。本ツールが最後に書いた値と違っていれば、ほかの誰かが変えたとみなし、
+  # それ以上は書かず、元の値へも戻さない（issue #28）。
+  # OyasumiVR の helper も同じキーをフェードで書き、自分以外が変えたと分かるとフェードを止める。
+  # 本ツールも同じ規則に従えば、両方が書き続けることは無い。
   class Usecase
     Log = ::Log.for("power_save")
 
@@ -48,6 +53,10 @@ module PowerSave
     # 明るさを補間するときのガンマ。
     # 値を等間隔に変えると、暗い側だけが急に変わって見える。
     FADE_GAMMA = 2.2
+    # 読んだ明るさを、本ツールが書いた値と同じとみなす差の上限。
+    # IVRSettings は値を 32 ビットの浮動小数で持つため、書いた値と読んだ値は 1e-7 ほど違いうる。
+    # 広げすぎると、ゆっくりしたフェードの 1 段を見落とす。
+    GAIN_TOLERANCE = 1e-5
 
     # 変える値 1 件。fade は、明るさを段階的に変えるときの始まりと終わりの値である。
     private record Change, saved : SavedValue, write : Proc(Bool), fade : {Float64, Float64}? = nil
@@ -87,8 +96,9 @@ module PowerSave
 
     # 明るさをほかのツールに任せているか。真を返す間は、省電力へ入っても明るさを変えない。
     #
-    # OyasumiVR も analogGain をフェードで書く。両方が書くと、本ツールは OyasumiVR が下げている途中の値を
-    # 「変える前の値」として残し、戻るときにその値を書いて OyasumiVR の設定した明るさを上書きしうる。
+    # OyasumiVR も analogGain をフェードで書く。本ツールは、ほかから変えられたと分かれば手を引くが、
+    # 先に下げ始めた後では、本ツールの明るさのまま OyasumiVR のフェードが止まりうる。
+    # 任せている間は初めから書かないので、明るさは OyasumiVR の設定どおりになる。
     # 見るのは入るときだけである。既に下げた明るさは、任せることになった後でも本ツールが戻す。
     property brightness_delegated : Proc(Bool) = -> { false }
 
@@ -118,6 +128,10 @@ module PowerSave
       @pending = [] of Change
       # 上げているフェードが書いている値。
       @restoring = nil.as(SavedValue?)
+      # 本ツールが明るさを変えている間、analogGain に入っているはずの値。
+      # 入るときに読んだ値で始め、書くたびに書いた値へ更新する。戻し終えたら nil にする。
+      # 起動し直すと失われるため、前回の残りを戻すとき（recover）は比べる相手が無く、今までどおり書く。
+      @expected_gain = nil.as(Float64?)
     end
 
     def apply(@config : Config::PowerSaveSection) : Nil
@@ -269,6 +283,7 @@ module PowerSave
       @mismatch_reported = false
       @linked = nil
       @next_poll = nil
+      @expected_gain = nil
       plan = build_plan
       if plan.empty?
         Log.info { "両方のコントローラーが切れているが、変える値が無い" }
@@ -323,6 +338,8 @@ module PowerSave
 
       case step(fade, change.saved, now)
       in .waiting?
+      in .yielded?
+        yield_brightness
       in .failed?
         Log.error { "#{change.saved.section}/#{change.saved.key} を書き換えられなかったため、書き換えた分を戻す" }
         clear_fade
@@ -341,6 +358,23 @@ module PowerSave
       end
     end
 
+    # 下げている途中の明るさを、ほかの誰かが変えた。明るさからは手を引き、残りの値だけを書く。
+    #
+    # 明るさは戻す値からも外す。残すと、戻るときに相手の決めた明るさを上書きする。
+    # 描画のプロファイルは明るさを下げきるのを待たずに切り替える。相手の明るさがいつ落ち着くかは分からない。
+    private def yield_brightness : Nil
+      pending = @pending
+      clear_fade
+      @expected_gain = nil
+      Log.info { "#{SECTION}/#{ANALOG_GAIN_KEY} がほかから変えられたため、明るさは下げるのをやめて戻さない" }
+      if pending.empty?
+        @store.delete
+        return
+      end
+      @store.save(SavedState.new(pending.map(&.saved)))
+      write_all(pending, [] of SavedValue)
+    end
+
     # 明るさを上げているフェードを 1 拍進める。上げきったらファイルを消して Idle へ戻る。
     private def advance_restore(now : Time::Instant) : Nil
       fade = @fade
@@ -352,8 +386,9 @@ module PowerSave
 
       case step(fade, saved, now)
       in .waiting?
-      in .failed?, .finished?
+      in .failed?, .finished?, .yielded?
         # 失敗したときも、残りは 1 回で戻す。それも失敗すればファイルが残り、recover がやり直す。
+        # ほかから変えられたときは、restore が明るさを書かずにファイルから外す。
         finish_restore
       end
     end
@@ -368,9 +403,12 @@ module PowerSave
       Waiting
       Finished
       Failed
+      # ほかの誰かが明るさを変えたため、書かなかった。
+      Yielded
     end
 
     # フェードを 1 拍進める。FADE_STEP ごとに 1 回だけ書く。
+    # 書く前と、終わりを知らせる前に今の値を読み、ほかから変えられていれば書かずに Yielded を返す。
     private def step(fade : Fade, saved : SavedValue, now : Time::Instant) : StepResult
       started = fade.started
       unless started
@@ -381,16 +419,30 @@ module PowerSave
       return StepResult::Waiting if now < started
 
       elapsed = now - started
-      return StepResult::Finished if elapsed >= fade.duration
-      if (last = fade.last_write) && now - last < FADE_STEP
+      finished = elapsed >= fade.duration
+      if !finished && (last = fade.last_write) && now - last < FADE_STEP
         return StepResult::Waiting
       end
+      return StepResult::Yielded if brightness_taken?
+      return StepResult::Finished if finished
 
       value = fade.value(elapsed)
       return StepResult::Failed unless @settings.write_float(saved.section, saved.key, value)
+      @expected_gain = value
       fade.current = value
       fade.last_write = now
       StepResult::Waiting
+    end
+
+    # ほかの誰かが明るさを変えたか。今の値を読み、本ツールが最後に書いた値と比べる。
+    #
+    # 読めないときは変えられていないとみなす。分からないまま手を引くと、下げた明るさが戻らずに残る。
+    private def brightness_taken? : Bool
+      expected = @expected_gain
+      return false unless expected
+      reading = @settings.read_float(SECTION, ANALOG_GAIN_KEY)
+      return false unless reading.status.value?
+      (reading.value - expected).abs > GAIN_TOLERANCE
     end
 
     private def clear_fade : Nil
@@ -438,7 +490,15 @@ module PowerSave
       saved = SavedValue.of_float(SECTION, ANALOG_GAIN_KEY, current)
       # 元が未設定なら今の明るさが分からないため、段階的には下げられない。
       fade = current.status.value? ? {current.value, target} : nil
-      plan << Change.new(saved, -> { @settings.write_float(SECTION, ANALOG_GAIN_KEY, target) }, fade)
+      # ここで読んだ値を、フェードの初めの書き込みの前に比べる。
+      # OyasumiVR が下げている途中なら次に読むまでに値が進むので、本ツールは 1 回も書かずに手を引く。
+      @expected_gain = current.status.value? ? current.value : nil
+      write = -> do
+        written = @settings.write_float(SECTION, ANALOG_GAIN_KEY, target)
+        @expected_gain = target if written
+        written
+      end
+      plan << Change.new(saved, write, fade)
     end
 
     private def plan_profile(plan : Array(Change)) : Nil
@@ -495,9 +555,11 @@ module PowerSave
         return false
       end
 
-      brightness = values.find { |saved| saved.section == SECTION && saved.key == ANALOG_GAIN_KEY }
+      brightness = values.find { |saved| brightness?(saved) }
       target = brightness.try(&.float)
       return false unless brightness && target
+      # ほかから変えられていれば上げない。restore が明るさを書かずにファイルから外す。
+      return false if brightness_taken?
 
       current = entering.try(&.current) || begin
         reading = @settings.read_float(SECTION, ANALOG_GAIN_KEY)
@@ -558,7 +620,27 @@ module PowerSave
       false
     end
 
+    private def brightness?(saved : SavedValue) : Bool
+      saved.section == SECTION && saved.key == ANALOG_GAIN_KEY
+    end
+
+    # 値を 1 件戻す。戻せた、または戻さなくてよいと分かったら true を返す。
+    #
+    # 明るさは、ほかから変えられていれば書かない。相手の決めた明るさを残し、戻したものとして扱う。
     private def restore_one(saved : SavedValue) : Bool
+      return write_back(saved) unless brightness?(saved)
+      if brightness_taken?
+        Log.info { "#{SECTION}/#{ANALOG_GAIN_KEY} がほかから変えられているため、元の明るさへは戻さない" }
+        @expected_gain = nil
+        return true
+      end
+      restored = write_back(saved)
+      # 戻せなかったときは残す。やり直すときに、同じ値と比べる。
+      @expected_gain = nil if restored
+      restored
+    end
+
+    private def write_back(saved : SavedValue) : Bool
       return @settings.remove(saved.section, saved.key) if saved.unset
       if value = saved.float
         return @settings.write_float(saved.section, saved.key, value)
