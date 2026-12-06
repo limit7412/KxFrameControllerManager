@@ -221,6 +221,12 @@ module Dashboard
       in .shown?
         @last_status = nil
         @dirty = true
+      in .closed?
+        # ダッシュボードのアイコンの「閉じる」は SteamVR が出すボタンで、押すまでにアイコンへ
+        # ポインタを合わせる手順を踏む。画面の「終了」と違い、2 回押しにはしない。
+        Log.info { "ダッシュボードのアイコンから終了を求められた" }
+        request_quit
+        @dirty = true
       in .other?
       end
     end
@@ -358,13 +364,20 @@ module Dashboard
 
       @state.armed = nil
       @armed_at = nil
+      Log.info { "設定画面から終了を求められた" }
+      request_quit
+    end
+
+    # 常駐に終了を求め、結末を全般のタブへ出す。
+    private def request_quit : Nil
       unless @quit.call
         # 画面の状態は 1 秒ごとの写しなので、1 回目の後に更新が始まっていることがある。
+        # アイコンの「閉じる」は、画面の状態を見ずに届く。
+        Log.info { "更新が走っているため終了しない" }
         @state.general_message = @view.t("dashboard.quit.busy")
         @state.general_tone = Tone::Warn
         return
       end
-      Log.info { "設定画面から終了を求められた" }
       @state.general_message = @view.t("dashboard.quit.quitting")
       @state.general_tone = Tone::Info
     end

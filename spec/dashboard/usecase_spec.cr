@@ -266,6 +266,26 @@ describe Dashboard::Usecase do
     usecase.state.general_message.should eq "dashboard.quit.quitting"
   end
 
+  it "アイコンの「閉じる」は 1 回で終了を求める" do
+    usecase, repository, _, _ = build
+    quits = 0
+    usecase.quit = -> { quits += 1; true }
+    usecase.tick
+    repository.pending_overlay_events << SteamVR::OverlayEvent.new(SteamVR::OverlayEventKind::Closed, 0_f32, 0_f32)
+    usecase.tick
+    quits.should eq 1
+    usecase.state.general_message.should eq "dashboard.quit.quitting"
+  end
+
+  it "アイコンの「閉じる」も、更新が走っていて終えられなければ知らせる" do
+    usecase, repository, _, _ = build
+    usecase.quit = -> { false }
+    usecase.tick
+    repository.pending_overlay_events << SteamVR::OverlayEvent.new(SteamVR::OverlayEventKind::Closed, 0_f32, 0_f32)
+    usecase.tick
+    usecase.state.general_message.should eq "dashboard.quit.busy"
+  end
+
   it "更新の排他を取れず終えられなければ知らせる" do
     usecase, _, _, _ = build
     usecase.quit = -> { false }

@@ -32,6 +32,11 @@ module SteamVR
     # EVREventType のうち、オーバーレイに届くもの。
     EVENT_MOUSE_BUTTON_UP = 302
     EVENT_OVERLAY_SHOWN   = 500
+    # ダッシュボードのアイコンに出る「閉じる」が押された。
+    EVENT_OVERLAY_CLOSED = 534
+    # VROverlayFlags_EnableControlBarClose。
+    # ダッシュボードの下に並ぶアイコンへポインタを合わせたとき、「閉じる」のボタンを出す。
+    OVERLAY_FLAG_ENABLE_CONTROL_BAR_CLOSE = 1 << 25
     # VROverlayInputMethod_Mouse
     OVERLAY_INPUT_METHOD_MOUSE = 1
     # EVROverlayError_VROverlayError_KeyInUse。前の接続のオーバーレイが残っているときに返る。

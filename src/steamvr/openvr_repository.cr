@@ -337,6 +337,9 @@ module SteamVR
       method = Proc(UInt64, Int32, Int32).new(@overlay.value.set_overlay_input_method, Pointer(Void).null)
       scale = Proc(UInt64, LibOpenVR::HmdVector2*, Int32).new(@overlay.value.set_overlay_mouse_scale, Pointer(Void).null)
       vector = LibOpenVR::HmdVector2.new(x: mouse_width.to_f32, y: mouse_height.to_f32)
+      # 「閉じる」を出せなくても、画面そのものは使える。失敗はログに残すだけにする。
+      flag = Proc(UInt64, Int32, Bool, Int32).new(@overlay.value.set_overlay_flag, Pointer(Void).null)
+      check("SetOverlayFlag", flag.call(handle, LibOpenVR::OVERLAY_FLAG_ENABLE_CONTROL_BAR_CLOSE, true))
       check("SetOverlayWidthInMeters", width.call(handle, width_m)) &&
         check("SetOverlayInputMethod", method.call(handle, LibOpenVR::OVERLAY_INPUT_METHOD_MOUSE)) &&
         check("SetOverlayMouseScale", scale.call(handle, pointerof(vector)))
@@ -367,6 +370,7 @@ module SteamVR
         kind = case event.event_type
                when LibOpenVR::EVENT_MOUSE_BUTTON_UP then OverlayEventKind::MouseButtonUp
                when LibOpenVR::EVENT_OVERLAY_SHOWN   then OverlayEventKind::Shown
+               when LibOpenVR::EVENT_OVERLAY_CLOSED  then OverlayEventKind::Closed
                else                                       OverlayEventKind::Other
                end
         events << OverlayEvent.new(kind, mouse[0], mouse[1])

@@ -129,6 +129,7 @@ To stop automatic updates, turn off "Update automatically" in the "Update" tab.
 ## Quitting and autostart
 
 To stop the tool, press "Quit KxFCM" twice in the "General" tab of the settings screen.
+You can also point at the KxFCM icon at the bottom of the dashboard and press the "Close" button that appears.
 The tab disappears when the tool quits.
 The tool starts again the next time Frame starts.
 To bring it back right away, choose "KxFrameControllerManager" from "Launch a program" in the VR menu.
