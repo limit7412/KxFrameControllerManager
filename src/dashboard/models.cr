@@ -28,8 +28,11 @@ module Dashboard
     state : String = "not_installed",
     # 入っている helper の版。読めなければ nil。
     version : String? = nil,
-    # 今、明るさを OyasumiVR に任せているか。設定が有効で、helper が動いているときに真になる。
-    delegating : Bool = false
+    # 今、明るさを OyasumiVR に任せているか。設定が有効で、helper が動いていて、
+    # Steam Link で PC の画面を映しているときに真になる。
+    delegating : Bool = false,
+    # ヘッドセットが Steam Link で PC の画面を映しているか。
+    streaming : Bool = false
 
   # 画面へ見せる常駐の状態。組み立てたときの値の写しである。
   # 前回と比べて変わったときだけ描き直すため、値として比べられる record にしてある。

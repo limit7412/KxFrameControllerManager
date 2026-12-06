@@ -77,7 +77,7 @@ The screen has the following tabs. Values change one step at a time with the lef
 | --- | --- |
 | Long press | Whether a long press disconnects, the button for each hand, time to disconnect, time to the warning vibration, pause after a disconnect, which side to disconnect (the pressed side or both), input priority |
 | Power | Whether to vibrate before disconnecting and how strongly, power saving settings |
-| Integration | Integration with other tools. For now it has only OyasumiVR: whether to leave the brightness to OyasumiVR while its helper is running. The helper's state and version are also shown |
+| Integration | Integration with other tools. For now it has only OyasumiVR: whether to leave the brightness to OyasumiVR while Steam Link is connected to a PC. The helper's state and version, and whether Steam Link is connected, are also shown |
 | Update | Automatic updates and the check interval. The current version and the time of the last check are also shown |
 | General | Display language (the default, "Auto", follows the Steam display language), and whether to start automatically with Frame. You can also quit the tool here |
 
@@ -102,12 +102,14 @@ Once this tool sees that something else has changed the brightness, it stops cha
 Even so, the brightness while you sleep can differ depending on which tool starts lowering it first.
 
 To keep the brightness exactly as OyasumiVR sets it, turn on "Leave brightness to OyasumiVR" under "OyasumiVR" in the "Integration" tab.
-While the helper that OyasumiVR installs on the headset is running, this tool then does not change the brightness during power saving.
+While the helper that OyasumiVR installs on the headset is running and Steam Link is connected to a PC, this tool then does not change the brightness during power saving.
 Power-saving rendering and long-press disconnecting stay the same.
 
+While Steam Link is not connected to a PC, this tool changes the brightness as power saving is configured, even with the setting on.
+The helper keeps running without a PC connection, and OyasumiVR on the PC stays connected to it, but OyasumiVR only changes the brightness while you are viewing the PC's SteamVR in the headset.
+
 It is off by default.
-The helper keeps running without a PC connection, so with this setting on, power saving does not lower the brightness during standalone use either.
-The same tab shows whether the helper was found, whether it is running, and its version.
+The same tab shows whether the helper was found, whether it is running, its version, and whether Steam Link is connected.
 
 ## Updating
 

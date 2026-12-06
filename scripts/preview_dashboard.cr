@@ -38,7 +38,7 @@ snapshot = Dashboard::Snapshot.new(
   config_errors: [] of String,
   update: update,
   autostart: true,
-  oyasumivr: Dashboard::OyasumiVRStatus.new("running", "26.11.3", true),
+  oyasumivr: Dashboard::OyasumiVRStatus.new("running", "26.11.3", true, true),
 )
 
 translate = ->(key : String, vars : Hash(String, String)) { Runtime::I18n.t(key, vars) }

@@ -71,11 +71,10 @@ module Config
   class OyasumiVRSection
     include JSON::Serializable
 
-    # OyasumiVR の helper が動いている間、画面の明るさを OyasumiVR に任せるか。
+    # OyasumiVR の helper が動いていて、Steam Link で PC につないでいる間、画面の明るさを OyasumiVR に任せるか。
     # 真なら、その間は省電力で明るさ（analogGain）を変えない。描画のプロファイルと切断は変わらない。
     #
-    # 既定は偽とする。helper は PC とつながっていなくても動き続けるため、
-    # 既定で任せると、ヘッドセットだけで使っているときに明るさが下がらなくなる。
+    # 既定は偽とする。OyasumiVR を使っていても、明るさを本ツールの省電力で変えたい人がいる。
     property delegate : Bool = false
 
     def initialize
