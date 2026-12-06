@@ -22,6 +22,15 @@ module Dashboard
     # 置き換える実行ファイルのパス。戻せなかったときの文言に使う。
     executable : String
 
+  # OyasumiVR の helper の状態。
+  record OyasumiVRStatus,
+    # helper の状態（not_installed / stopped / running）。
+    state : String = "not_installed",
+    # 入っている helper の版。読めなければ nil。
+    version : String? = nil,
+    # 今、明るさを OyasumiVR に任せているか。設定が有効で、helper が動いているときに真になる。
+    delegating : Bool = false
+
   # 画面へ見せる常駐の状態。組み立てたときの値の写しである。
   # 前回と比べて変わったときだけ描き直すため、値として比べられる record にしてある。
   record Snapshot,
@@ -40,7 +49,8 @@ module Dashboard
     config_errors : Array(String),
     update : UpdateStatus,
     # 自動起動（systemd のユニットの enable）が有効か。ユニットが入っていなければ nil で、画面から切り替えられない。
-    autostart : Bool? = nil do
+    autostart : Bool? = nil,
+    oyasumivr : OyasumiVRStatus = OyasumiVRStatus.new do
     def hand(hand : PowerOff::Hand) : HandStatus
       hand.left? ? left : right
     end
@@ -82,6 +92,7 @@ module Dashboard
       "power_save.brightness_gain"     => Field.new("power_save.brightness_gain", FieldKind::Stepper, 0.05, 0.05, 3.0),
       "power_save.performance_profile" => Field.new("power_save.performance_profile", FieldKind::Toggle),
       "power_save.fade_ms"             => Field.new("power_save.fade_ms", FieldKind::Stepper, 500.0, 0.0, 10_000.0),
+      "oyasumivr.delegate"             => Field.new("oyasumivr.delegate", FieldKind::Toggle),
       "update.auto_update"             => Field.new("update.auto_update", FieldKind::Toggle),
       "update.check_interval_h"        => Field.new("update.check_interval_h", FieldKind::Stepper, 1.0, 1.0, 168.0),
       "language"                       => Field.new("language", FieldKind::Choice),
@@ -117,6 +128,8 @@ module Dashboard
         next_root.power_save.brightness = !root.power_save.brightness
       when "power_save.performance_profile"
         next_root.power_save.performance_profile = !root.power_save.performance_profile
+      when "oyasumivr.delegate"
+        next_root.oyasumivr.delegate = !root.oyasumivr.delegate
       when "update.auto_update"
         next_root.update.auto_update = !root.update.auto_update
       when "update.check_interval_h"

@@ -63,6 +63,47 @@ describe PowerSave::Usecase do
     saved[1].string.should eq "Performance"
   end
 
+  it "明るさを任せている間は、明るさを変えずに描画のプロファイルだけを切り替える" do
+    usecase, settings, store, _ = build
+    usecase.brightness_delegated = -> { true }
+    enter(usecase)
+
+    usecase.active?.should be_true
+    settings.floats["steamvr/analogGain"].should eq 1.3
+    settings.strings["steamvr/performanceProfile"].should eq "Playtime"
+    store.saved.not_nil!.values.map(&.key).should eq ["performanceProfile"]
+
+    # 戻るときも明るさは書かない。省電力中に OyasumiVR が変えた明るさを上書きしないためである。
+    settings.floats["steamvr/analogGain"] = 0.6
+    usecase.tick(true)
+    settings.floats["steamvr/analogGain"].should eq 0.6
+    settings.strings["steamvr/performanceProfile"].should eq "Performance"
+    settings.writes.should_not contain "steamvr/analogGain"
+  end
+
+  it "明るさを任せていて描画のプロファイルも変えないなら、何も書かずに省電力中になる" do
+    usecase, settings, store, _ = build
+    usecase.apply(Config::PowerSaveSection.from_json(%({"enabled": true, "brightness": true, "performance_profile": false})))
+    usecase.brightness_delegated = -> { true }
+    enter(usecase)
+
+    usecase.active?.should be_true
+    settings.writes.should be_empty
+    store.saved.should be_nil
+  end
+
+  it "下げた後で任せることになっても、下げた明るさは元へ戻す" do
+    usecase, settings, _, _ = build
+    delegated = false
+    usecase.brightness_delegated = -> { delegated }
+    enter(usecase)
+    settings.floats["steamvr/analogGain"].should eq 0.4
+
+    delegated = true
+    usecase.tick(true)
+    settings.floats["steamvr/analogGain"].should eq 1.3
+  end
+
   it "どちらかがつながったら元の値へ戻し、ファイルを消す" do
     usecase, settings, store, _ = build
     enter(usecase)

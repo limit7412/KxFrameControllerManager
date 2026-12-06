@@ -50,6 +50,13 @@ module Runtime
       File.join(state_directory, "power_save.json")
     end
 
+    # OyasumiVR が入れる helper の置き場所。
+    #
+    # OyasumiVR は XDG の環境変数を見ずに $HOME/.local/share/ へ入れるため、ここも xdg を通さない。
+    def self.oyasumivr_helper_directory(env = ENV) : String
+      File.join(home(env), ".local", "share", "oyasumivr_helper")
+    end
+
     # 常駐が長押しを検出できる状態かの記録。`status` コマンドが読む。
     def self.detection_state_path : String
       File.join(state_directory, "detection.json")

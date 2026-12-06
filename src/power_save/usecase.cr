@@ -85,6 +85,13 @@ module PowerSave
 
     getter state : State = State::Idle
 
+    # 明るさをほかのツールに任せているか。真を返す間は、省電力へ入っても明るさを変えない。
+    #
+    # OyasumiVR も analogGain をフェードで書く。両方が書くと、本ツールは OyasumiVR が下げている途中の値を
+    # 「変える前の値」として残し、戻るときにその値を書いて OyasumiVR の設定した明るさを上書きしうる。
+    # 見るのは入るときだけである。既に下げた明るさは、任せることになった後でも本ツールが戻す。
+    property brightness_delegated : Proc(Bool) = -> { false }
+
     def initialize(
       @settings : SettingsRepository,
       @store : StateRepository,
@@ -397,7 +404,13 @@ module PowerSave
     # 明るさを先頭に置く。描画のプロファイルは、明るさを下げきってから切り替える。
     private def build_plan : Array(Change)
       plan = [] of Change
-      plan_brightness(plan) if @config.brightness
+      if @config.brightness
+        if @brightness_delegated.call
+          Log.info { "明るさは OyasumiVR に任せているため変えない" }
+        else
+          plan_brightness(plan)
+        end
+      end
       plan_profile(plan) if @config.performance_profile
       plan
     end

@@ -13,7 +13,8 @@ private def update_status(phase : String? = nil, installed : Bool = true, outcom
   )
 end
 
-private def snapshot(errors = [] of String, update = update_status, autostart : Bool? = true) : Dashboard::Snapshot
+private def snapshot(errors = [] of String, update = update_status, autostart : Bool? = true,
+                     oyasumivr = Dashboard::OyasumiVRStatus.new) : Dashboard::Snapshot
   Dashboard::Snapshot.new(
     steamvr_connected: true,
     left: Dashboard::HandStatus.new(true, "cv.aaaaaaaaaaaa", "view"),
@@ -25,7 +26,21 @@ private def snapshot(errors = [] of String, update = update_status, autostart : 
     config_errors: errors,
     update: update,
     autostart: autostart,
+    oyasumivr: oyasumivr,
   )
+end
+
+# 連携のタブ、または振動と省電力のタブを描いて、出した文字を返す。
+#
+# 辞書の鍵は最後の区切りだけにする。鍵のままでは長く、描くときに末尾を切られて見分けられない。
+private def texts_with(oyasumivr : Dashboard::OyasumiVRStatus, tab = Dashboard::Tab::Integration) : Array(String)
+  translate = ->(key : String, _vars : Hash(String, String)) { key.split('.').last }
+  state = Dashboard::ViewState.new
+  state.tab = tab
+  state.snapshot = snapshot(oyasumivr: oyasumivr)
+  canvas = Fakes::Canvas.new
+  Dashboard::View.new(translate, "").render(canvas, state, Config::Root.default)
+  canvas.texts
 end
 
 private def build
@@ -490,6 +505,38 @@ describe Dashboard::View do
     state.snapshot = snapshot(update: update_status(phase: "downloading"))
     actions = Dashboard::View.new(translate, "").render(Fakes::Canvas.new, state, Config::Root.default).map(&.action)
     actions.should_not contain "quit"
+  end
+
+  it "連携のタブには、helper の状態と版、明るさを変える側を出す" do
+    texts = texts_with(Dashboard::OyasumiVRStatus.new("running", "26.11.3", true))
+    texts.should contain "running"
+    texts.should contain "26.11.3"
+    texts.should contain "delegated"
+  end
+
+  it "helper が止まっていれば、任せる設定でも明るさは KxFCM が変えると出す" do
+    texts = texts_with(Dashboard::OyasumiVRStatus.new("stopped", "26.11.3", false))
+    texts.should contain "stopped"
+    texts.should contain "own"
+  end
+
+  it "helper が入っていなければ、版の行は出さない" do
+    texts = texts_with(Dashboard::OyasumiVRStatus.new)
+    texts.should contain "not_installed"
+    texts.should_not contain "version"
+  end
+
+  it "版を読めなければ、不明と出す" do
+    texts = texts_with(Dashboard::OyasumiVRStatus.new("running", nil, false))
+    texts.should contain "version_unknown"
+  end
+
+  it "明るさを任せている間は、振動と省電力のタブでそう知らせる" do
+    delegating = texts_with(Dashboard::OyasumiVRStatus.new("running", "26.11.3", true), Dashboard::Tab::Power)
+    delegating.should contain "power_save_delegated_note"
+    own = texts_with(Dashboard::OyasumiVRStatus.new("running", "26.11.3", false), Dashboard::Tab::Power)
+    own.should contain "power_save_note"
+    own.should_not contain "power_save_delegated_note"
   end
 
   it "切断の処理中は切断のボタンを押せない" do
