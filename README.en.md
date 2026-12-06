@@ -128,11 +128,13 @@ To stop automatic updates, turn off "Update automatically" in the "Update" tab.
 
 ## Quitting and autostart
 
+If you point at the KxFCM icon at the bottom of the dashboard and press the "Close" button that appears, the tool rests until SteamVR starts the next time.
+While it rests, the tab is gone, and neither the long-press power-off nor power saving works. Restarting SteamVR brings it back.
+
 To stop the tool, press "Quit KxFCM" twice in the "General" tab of the settings screen.
-You can also point at the KxFCM icon at the bottom of the dashboard and press the "Close" button that appears.
 The tab disappears when the tool quits.
 The tool starts again the next time Frame starts.
-To bring it back right away, choose "KxFrameControllerManager" from "Launch a program" in the VR menu.
+Whether it is resting or stopped, to bring it back right away, choose "KxFrameControllerManager" from "Launch a program" in the VR menu.
 Running the following command in a terminal does the same.
 
 ```sh
