@@ -516,6 +516,13 @@ describe Dashboard::View do
     texts.should contain "delegated"
   end
 
+  it "連携のタブには、Steam Link で PC につないでいるかを出す" do
+    texts_with(Dashboard::OyasumiVRStatus.new("running", "26.11.3", true, true)).should contain "streaming"
+    idle = texts_with(Dashboard::OyasumiVRStatus.new("running", "26.11.3", false, false))
+    idle.should contain "idle"
+    idle.should contain "own"
+  end
+
   it "helper が止まっていれば、任せる設定でも明るさは KxFCM が変えると出す" do
     texts = texts_with(Dashboard::OyasumiVRStatus.new("stopped", "26.11.3", false))
     texts.should contain "stopped"

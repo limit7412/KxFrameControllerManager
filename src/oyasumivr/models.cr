@@ -2,7 +2,8 @@
 #
 # OyasumiVR は PC で動き、ヘッドセットへ入れた helper（oyasumivr-frame-helper）を通して
 # 画面の明るさ（steamvr/analogGain）を変える。本ツールの省電力も同じキーを書き換える。
-# ここでは helper が入っているか、動いているかを調べ、明るさを OyasumiVR に任せるかを決める。
+# ここでは helper が入っているか、動いているか、ヘッドセットが Steam Link で PC の画面を映しているかを調べ、
+# 明るさを OyasumiVR に任せるかを決める。
 module OyasumiVR
   # helper の状態。
   enum HelperState

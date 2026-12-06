@@ -127,6 +127,7 @@ module KxFrameControllerManager
       )
       @oyasumivr = OyasumiVR::Usecase.new(
         OyasumiVR::FileHelperRepository.new(Runtime::Paths.oyasumivr_helper_directory),
+        OyasumiVR::ProcSteamLinkRepository.new,
         root.oyasumivr,
       )
       oyasumivr = @oyasumivr
@@ -363,7 +364,9 @@ module KxFrameControllerManager
     private def oyasumivr_status : Dashboard::OyasumiVRStatus
       oyasumivr = @parts.oyasumivr
       helper = oyasumivr.status
-      Dashboard::OyasumiVRStatus.new(helper.state.to_s.underscore, helper.version, oyasumivr.delegating?)
+      Dashboard::OyasumiVRStatus.new(
+        helper.state.to_s.underscore, helper.version, oyasumivr.delegating?, oyasumivr.streaming?,
+      )
     end
 
     # 自動更新が残した状態を、設定画面へ見せる形にする。
@@ -566,7 +569,13 @@ module KxFrameControllerManager
       return if helper.state.not_installed?
       puts t("status.oyasumivr_#{helper.state.to_s.underscore}", {"version" => helper.version || "-"})
       return unless @root.oyasumivr.delegate
-      puts t(helper.state.running? ? "status.oyasumivr_delegating" : "status.oyasumivr_not_delegating")
+      puts t(delegation_key(parts.oyasumivr, helper))
+    end
+
+    # 任せているか、任せていないならその理由を表す文言のキー。
+    private def delegation_key(oyasumivr : OyasumiVR::Usecase, helper : OyasumiVR::HelperStatus) : String
+      return "status.oyasumivr_not_delegating" unless helper.state.running?
+      oyasumivr.streaming? ? "status.oyasumivr_delegating" : "status.oyasumivr_not_streaming"
     end
 
     # 常駐が長押しを検出できる状態かを、常駐が残した記録から表示する。

@@ -99,3 +99,28 @@ describe OyasumiVR::FileHelperRepository do
     end
   end
 end
+
+describe OyasumiVR::ProcSteamLinkRepository do
+  it "vrlink のプロセスがあれば、PC につないでいると答える" do
+    with_layout do |_root, proc_directory|
+      run(proc_directory, 100, "/usr/bin/bash")
+      run(proc_directory, 9078, "/opt/steamvr/tools/vrlink/bin/linuxarm64/vrlink")
+      OyasumiVR::ProcSteamLinkRepository.new(proc_directory).streaming?.should be_true
+    end
+  end
+
+  it "vrlink のプロセスが無ければ、つないでいないと答える。名前が似ているだけのプロセスは数えない" do
+    with_layout do |_root, proc_directory|
+      run(proc_directory, 100, "/opt/steamvr/bin/linuxarm64/vrserver")
+      run(proc_directory, 101, "/opt/steamvr/bin/linuxarm64/vrlink-helper")
+      run(proc_directory, 102, "/home/steamos/.local/share/oyasumivr_helper/current/oyasumivr-frame-helper")
+      OyasumiVR::ProcSteamLinkRepository.new(proc_directory).streaming?.should be_false
+    end
+  end
+
+  it "/proc が読めなければ、つないでいないと答える" do
+    with_layout do |_root, proc_directory|
+      OyasumiVR::ProcSteamLinkRepository.new(File.join(proc_directory, "missing")).streaming?.should be_false
+    end
+  end
+end

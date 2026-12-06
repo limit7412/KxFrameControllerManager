@@ -143,30 +143,36 @@ CLI は設定ファイルを書き出さず、無いときや不正なときは�
 
 | キー | 既定 | 範囲 | 意味 |
 | --- | --- | --- | --- |
-| `delegate` | `false` | | OyasumiVR の helper が動いている間、画面の明るさを OyasumiVR に任せるか |
+| `delegate` | `false` | | OyasumiVR の helper が動いていて、Steam Link で PC につないでいる間、画面の明るさを OyasumiVR に任せるか |
 
 OyasumiVR は PC で動き、ヘッドセットへ入れた helper（`oyasumivr-frame-helper`）を通して画面の明るさ（`steamvr/analogGain`）を変える。
 本ツールの省電力も同じキーを書き換えるため、`power_save.brightness` を有効にして併用すると、片方が下げている途中の値をもう片方が「元の明るさ」として覚え、後で書き戻すことがある。
 
-`delegate` を `true` にすると、helper が動いている間は、省電力へ入っても明るさを変えない。
+`delegate` を `true` にすると、helper が動いていて、ヘッドセットが Steam Link で PC につないでいる間は、省電力へ入っても明るさを変えない。
 このとき `power_save.brightness`、`brightness_gain`、`fade_ms` は使われず、明るさは OyasumiVR の設定に従う。
 描画のプロファイルの切り替え（`power_save.performance_profile`）と、コントローラーの切断は変わらない。
 
 任せるかを見るのは、省電力へ入るときである。
 本ツールが明るさを下げた後で任せることになった場合、下げた明るさは本ツールが元へ戻す。
 
-helper の状態は次のように調べる。helper の通信の口（38440）には尋ねない。
+helper が動いていることだけを条件にしないのは、helper が PC とつながっていなくても動き続けるためである。
+PC で OyasumiVR が起動していれば、Steam Link でつないでいなくても helper との接続（38440）は張られる。
+しかし OyasumiVR が明るさを変えるのは、PC の SteamVR をヘッドセットで見ている間である。
+helper だけを見て任せると、ヘッドセットだけで使う間は、誰も明るさを下げなくなる。
 
-- 入っているか: `~/.local/share/oyasumivr_helper/current/oyasumivr-frame-helper` があるか
-- 版: `current` のリンク先（`releases/<版>`）の名前
-- 動いているか: 実行ファイルの名前が `oyasumivr-frame-helper` のプロセスがあるか
+helper と Steam Link の状態は次のように調べる。helper の通信の口（38440）には尋ねない。
+
+- helper が入っているか: `~/.local/share/oyasumivr_helper/current/oyasumivr-frame-helper` があるか
+- helper の版: `current` のリンク先（`releases/<版>`）の名前
+- helper が動いているか: 実行ファイルの名前が `oyasumivr-frame-helper` のプロセスがあるか
+- Steam Link で PC につないでいるか: 実行ファイルの名前が `vrlink` のプロセスがあるか
+
+`vrlink` は Steam Link の受け手で、ヘッドセットが PC へつなぐと SteamVR が起動し、切ると終える。
+PC の Steam との接続（27036）は、つないでいない間も張られたままなので、判定に使えない。
 
 調べた結果は 5 秒のあいだ使い回す。
-状態と版は、設定画面の「連携」のタブと `status` コマンドで見られる。
-
-既定を `false` にしてあるのは、helper が PC とつながっていなくても動き続けるためである。
-本ツールからは、helper が動いていることは分かっても、OyasumiVR が今つながっているかは分からない。
-既定で任せると、ヘッドセットだけで使っていて OyasumiVR が明るさを変えない間も、省電力で明るさが下がらなくなる。
+Steam Link を切ってから 5 秒以内に省電力へ入ると、その 1 回は任せたままになることがある。
+状態と版、Steam Link でつないでいるかは、設定画面の「連携」のタブと `status` コマンドで見られる。
 
 ## input
 

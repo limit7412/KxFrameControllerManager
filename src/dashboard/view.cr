@@ -467,7 +467,8 @@ module Dashboard
     OYASUMIVR_HEADING = "OyasumiVR"
 
     # 連携のタブのうち、項目の行のほか。OyasumiVR の小見出しを上に置き、
-    # 項目の下の枠に helper の状態と版、明るさを今どちらが変えるかを並べて、任せたときの動きを説明する。
+    # 項目の下の枠に helper の状態と版、Steam Link で PC につないでいるか、明るさを今どちらが変えるかを並べて、
+    # 任せたときの動きを説明する。
     #
     # 連携先が増えたら、小見出しと項目と枠の組を下へ足す。
     private def integration_panel(canvas : Canvas, state : ViewState) : Nil
@@ -489,6 +490,11 @@ module Dashboard
       unless status.state == "not_installed"
         info << {t("dashboard.oyasumivr.version"), status.version || t("dashboard.oyasumivr.version_unknown"), TEXT}
       end
+      info << if status.streaming
+        {t("dashboard.oyasumivr.steam_link"), t("dashboard.oyasumivr.steam_link.streaming"), OK}
+      else
+        {t("dashboard.oyasumivr.steam_link"), t("dashboard.oyasumivr.steam_link.idle"), MUTED}
+      end
       info << if status.delegating
         {t("dashboard.oyasumivr.brightness"), t("dashboard.oyasumivr.brightness.delegated"), ACCENT}
       else
@@ -496,13 +502,13 @@ module Dashboard
       end
 
       info.each_with_index do |(label, value, color), index|
-        y = top + 32 + index * 40
+        y = top + 32 + index * 36
         fit_text(canvas, RIGHT_X + 20, y, label, BODY_SIZE, MUTED, 172.0)
         fit_text(canvas, RIGHT_X + 200, y, value, BODY_SIZE, color, RIGHT_W - 220)
       end
 
       wrap(canvas, t("dashboard.oyasumivr.note"), RIGHT_W - 40, SMALL_SIZE).first(6).each_with_index do |line, index|
-        canvas.text(RIGHT_X + 20, top + 160 + index * 22, line, SMALL_SIZE, MUTED)
+        canvas.text(RIGHT_X + 20, top + 32 + info.size * 36 + 4 + index * 22, line, SMALL_SIZE, MUTED)
       end
     end
 
