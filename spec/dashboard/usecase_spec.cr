@@ -510,6 +510,8 @@ describe Dashboard::View do
   it "連携のタブには、helper の状態と版、明るさを変える側を出す" do
     texts = texts_with(Dashboard::OyasumiVRStatus.new("running", "26.11.3", true))
     texts.should contain "running"
+    # 連携先の小見出し。
+    texts.should contain "OyasumiVR"
     texts.should contain "26.11.3"
     texts.should contain "delegated"
   end

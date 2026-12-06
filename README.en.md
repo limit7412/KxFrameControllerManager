@@ -77,7 +77,7 @@ The screen has the following tabs. Values change one step at a time with the lef
 | --- | --- |
 | Long press | Whether a long press disconnects, the button for each hand, time to disconnect, time to the warning vibration, pause after a disconnect, which side to disconnect (the pressed side or both), input priority |
 | Power | Whether to vibrate before disconnecting and how strongly, power saving settings |
-| OyasumiVR | Whether to leave the brightness to OyasumiVR while its helper is running. The helper's state and version are also shown |
+| Integration | Integration with other tools. For now it has only OyasumiVR: whether to leave the brightness to OyasumiVR while its helper is running. The helper's state and version are also shown |
 | Update | Automatic updates and the check interval. The current version and the time of the last check are also shown |
 | General | Display language (the default, "Auto", follows the Steam display language), and whether to start automatically with Frame. You can also quit the tool here |
 
@@ -99,7 +99,7 @@ Brightness fades down over about 2 seconds and comes back in about 0.5 seconds. 
 [OyasumiVR](https://github.com/Raphiiko/OyasumiVR) also changes the screen brightness of the Steam Frame.
 If you use it while "Lower the brightness" is on, both tools write the same brightness setting, and the brightness after you wake up can end up at an unintended value.
 
-When you use both, turn on "Leave brightness to OyasumiVR" in the "OyasumiVR" tab.
+When you use both, turn on "Leave brightness to OyasumiVR" under "OyasumiVR" in the "Integration" tab.
 While the helper that OyasumiVR installs on the headset is running, this tool then does not change the brightness during power saving.
 Power-saving rendering and long-press disconnecting stay the same.
 

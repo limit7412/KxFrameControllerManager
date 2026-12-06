@@ -11,7 +11,7 @@ module Dashboard
     Hold
     # 振動と省電力。
     Power
-    # OyasumiVR との連携。
+    # ほかのツールとの連携。今は OyasumiVR だけを持つ。
     Integration
     # 自動更新。
     Update
@@ -147,8 +147,10 @@ module Dashboard
                in .update?      then UPDATE_FIELDS
                in .general?     then GENERAL_FIELDS
                end
+      # 連携のタブは、連携先ごとの小見出しの下に項目を並べる。
+      fields_top = state.tab.integration? ? FIELDS_TOP + SECTION_H : FIELDS_TOP
       fields.each_with_index do |key, index|
-        row(canvas, root, state.snapshot, key, FIELDS_TOP + index * ROW_H, hits)
+        row(canvas, root, state.snapshot, key, fields_top + index * ROW_H, hits)
       end
       integration_panel(canvas, state) if state.tab.integration?
       update_panel(canvas, state, root, hits) if state.tab.update?
@@ -459,9 +461,19 @@ module Dashboard
       end
     end
 
-    # 連携のタブの下半分。helper の状態と版、明るさを今どちらが変えるかを並べ、任せたときの動きを説明する。
+    # 連携のタブの小見出しの高さ。
+    SECTION_H = 40.0
+    # OyasumiVR の小見出し。製品の名前なので訳さない。
+    OYASUMIVR_HEADING = "OyasumiVR"
+
+    # 連携のタブのうち、項目の行のほか。OyasumiVR の小見出しを上に置き、
+    # 項目の下の枠に helper の状態と版、明るさを今どちらが変えるかを並べて、任せたときの動きを説明する。
+    #
+    # 連携先が増えたら、小見出しと項目と枠の組を下へ足す。
     private def integration_panel(canvas : Canvas, state : ViewState) : Nil
-      top = FIELDS_TOP + INTEGRATION_FIELDS.size * ROW_H + 12
+      canvas.text(RIGHT_X + 8, FIELDS_TOP + SECTION_H / 2, OYASUMIVR_HEADING, HEADING_SIZE, TEXT, bold: true)
+      canvas.line(RIGHT_X, FIELDS_TOP + SECTION_H, RIGHT_X + RIGHT_W, FIELDS_TOP + SECTION_H, LINE, 1.0)
+      top = FIELDS_TOP + SECTION_H + INTEGRATION_FIELDS.size * ROW_H + 12
       canvas.fill_rect(RIGHT_X, top, RIGHT_W, 300.0, PANEL, 14.0)
       status = state.snapshot.try(&.oyasumivr)
       return canvas.text(RIGHT_X + 20, top + 32, t("dashboard.loading"), BODY_SIZE, MUTED) unless status
