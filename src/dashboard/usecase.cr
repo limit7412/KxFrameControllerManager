@@ -198,7 +198,7 @@ module Dashboard
       @generation = generation
       @repository.configure_overlay(main, WIDTH_M, View::WIDTH, View::HEIGHT)
       if icon = @canvas_factory.call(THUMBNAIL_SIZE, THUMBNAIL_SIZE)
-        View.thumbnail(icon)
+        @view.thumbnail(icon)
         @repository.set_overlay_raw(thumbnail, icon.rgba, THUMBNAIL_SIZE, THUMBNAIL_SIZE)
       end
       @dirty = true

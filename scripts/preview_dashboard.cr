@@ -8,6 +8,7 @@
 #   crystal run scripts/preview_dashboard.cr -- [出力先のディレクトリ]
 #
 # 出力先を省くと tmp/dashboard-preview に書く。ファイル名は <言語>-<タブ>.png である。
+# ダッシュボードの下に並ぶアイコンも、安定版の色を icon.png、プレリリースの色を icon-test.png へ書く。
 require "file_utils"
 require "../src/config/usecase"
 require "../src/runtime/i18n"
@@ -62,5 +63,13 @@ Runtime::I18n::CODES.each do |code|
     path = File.join(output, "#{code}-#{tab.to_s.underscore}.png")
     abort "書き出せなかった: #{path}" unless canvas.write_png(path)
   end
+end
+
+{"icon" => false, "icon-test" => true}.each do |name, inverted|
+  canvas = Dashboard::CairoCanvas.create(128, 128)
+  abort "libcairo を読み込めなかった" unless canvas
+  Dashboard::View.thumbnail(canvas, inverted)
+  path = File.join(output, "#{name}.png")
+  abort "書き出せなかった: #{path}" unless canvas.write_png(path)
 end
 puts "#{output} に書き出した"
