@@ -159,17 +159,34 @@ module Dashboard
       hits
     end
 
+    # プレリリースの版の名前に付く印。運用しているタグは X.Y.Z と X.Y.Z-testN だけである。
+    TEST_MARK = "-test"
+
+    # その版のアイコンで、地と印の色を入れ替えるか。
+    # 安定版とプレリリースを同じ機体で入れ替えて試すとき、どちらが動いているかをアイコンで見分けるためである。
+    # 手元のビルドの既定値（0.1.0-dev）は、安定版と同じ色にする。
+    def self.icon_inverted?(version : String) : Bool
+      version.includes?(TEST_MARK)
+    end
+
+    # この画面の版に合わせた色で、アイコンを描く。
+    def thumbnail(canvas : Canvas) : Nil
+      View.thumbnail(canvas, View.icon_inverted?(@version))
+    end
+
     # ダッシュボードの下の並びに出る小さな絵。電源の印を描く。
-    def self.thumbnail(canvas : Canvas) : Nil
+    # inverted なら、地と印の色を入れ替える。
+    def self.thumbnail(canvas : Canvas, inverted : Bool = false) : Nil
+      background, glyph = inverted ? {ACCENT, PANEL} : {PANEL, ACCENT}
       size = canvas.width.to_f
       canvas.clear(Color.hex(0x000000, 0.0))
-      canvas.fill_rect(size * 0.06, size * 0.06, size * 0.88, size * 0.88, PANEL, size * 0.2)
+      canvas.fill_rect(size * 0.06, size * 0.06, size * 0.88, size * 0.88, background, size * 0.2)
       center = size / 2
       radius = size * 0.26
       width = size * 0.08
       # 上を空けた円と、その空きから下りる縦の線。
-      canvas.arc(center, center + size * 0.03, radius, -Math::PI / 2 + 0.75, Math::PI * 1.5 - 0.75, ACCENT, width)
-      canvas.line(center, center - radius - size * 0.02, center, center + size * 0.03, ACCENT, width)
+      canvas.arc(center, center + size * 0.03, radius, -Math::PI / 2 + 0.75, Math::PI * 1.5 - 0.75, glyph, width)
+      canvas.line(center, center - radius - size * 0.02, center, center + size * 0.03, glyph, width)
     end
 
     private def header(canvas : Canvas) : Nil

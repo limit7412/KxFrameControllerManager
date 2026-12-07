@@ -499,7 +499,48 @@ private def update_tab_hits(status : Dashboard::UpdateStatus, canvas = Fakes::Ca
   Dashboard::View.new(->(key : String, _vars : Hash(String, String)) { key }, "").render(canvas, state, Config::Root.default)
 end
 
+# アイコンの地と印に使った色を記録する Canvas。
+private class IconColorCanvas < Dashboard::FakeCanvas
+  getter fills = [] of Dashboard::Color
+  getter strokes = [] of Dashboard::Color
+
+  def fill_rect(x : Float64, y : Float64, w : Float64, h : Float64, color : Dashboard::Color, radius : Float64 = 0.0) : Nil
+    @fills << color
+  end
+
+  def line(x1 : Float64, y1 : Float64, x2 : Float64, y2 : Float64, color : Dashboard::Color, width : Float64 = 2.0) : Nil
+    @strokes << color
+  end
+
+  def arc(cx : Float64, cy : Float64, radius : Float64, from : Float64, to : Float64, color : Dashboard::Color, width : Float64 = 2.0) : Nil
+    @strokes << color
+  end
+end
+
 describe Dashboard::View do
+  it "版の名前に -test が付くときだけ、アイコンの色を入れ替える" do
+    Dashboard::View.icon_inverted?("0.1.1-test5").should be_true
+    Dashboard::View.icon_inverted?("0.1.1").should be_false
+    # 手元のビルドの既定値は、安定版と同じ色にする。
+    Dashboard::View.icon_inverted?("0.1.0-dev").should be_false
+  end
+
+  it "安定版のアイコンは枠の色の地に、強調の色で印を描く" do
+    translate = ->(key : String, _vars : Hash(String, String)) { key }
+    canvas = IconColorCanvas.new
+    Dashboard::View.new(translate, "0.1.1").thumbnail(canvas)
+    canvas.fills.should eq [Dashboard::View::PANEL]
+    canvas.strokes.uniq.should eq [Dashboard::View::ACCENT]
+  end
+
+  it "プレリリースのアイコンは、地と印の色を入れ替えて描く" do
+    translate = ->(key : String, _vars : Hash(String, String)) { key }
+    canvas = IconColorCanvas.new
+    Dashboard::View.new(translate, "0.1.1-test5").thumbnail(canvas)
+    canvas.fills.should eq [Dashboard::View::ACCENT]
+    canvas.strokes.uniq.should eq [Dashboard::View::PANEL]
+  end
+
   it "どちらのタブでも、項目の操作はすべて押せる場所にある" do
     translate = ->(key : String, _vars : Hash(String, String)) { key }
     view = Dashboard::View.new(translate, "")
