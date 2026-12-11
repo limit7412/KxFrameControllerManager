@@ -2,7 +2,7 @@ require "log"
 require "../config/usecase"
 require "../power_off/models"
 require "../steamvr/repository"
-require "./canvas"
+require "./overlaykit"
 require "./models"
 require "./view"
 

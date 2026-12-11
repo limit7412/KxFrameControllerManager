@@ -6,6 +6,11 @@ description: |
 authors:
   - limit7412
 
+dependencies:
+  ovr_overlaykit_cr:
+    github: limit7412/ovr_overlaykit_cr
+    version: ~> 0.1.0
+
 targets:
   kx-frame-controller-manager:
     main: src/main.cr

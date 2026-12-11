@@ -105,6 +105,9 @@ jobs:
         with:
           crystal: 1.22.3
 
+      - name: shard を取得する
+        run: shards install
+
       - name: 書式を確かめる
         run: crystal tool format --check src spec scripts
 

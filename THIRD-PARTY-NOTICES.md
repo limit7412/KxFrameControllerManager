@@ -52,6 +52,13 @@ SteamVR がインストールしたものを実行時にロードして呼び出
 本ツールは OpenVR のヘッダに記述された関数テーブルの構造と定数を写したコードを含むため、
 その部分について BSD 3-Clause License の表記を掲げる。
 
+## ovr_overlaykit_cr
+
+- ライセンス: MIT License
+- https://github.com/limit7412/ovr_overlaykit_cr
+
+設定画面の描く先（Canvas と、libcairo で描く実装）に用いる。ソースを取り込んでビルドする。
+
 ## KxNotifyUtils
 
 - ライセンス: MIT License
