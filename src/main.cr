@@ -322,7 +322,15 @@ module KxFrameControllerManager
       parts = @parts
       translate = ->(key : String, vars : Hash(String, String)) { Runtime::I18n.t(key, vars) }
       names = Runtime::I18n::CODES.to_h { |code| {code, Runtime::I18n.native_name(code)} }
-      dashboard = Dashboard::Usecase.new(parts.openvr, @config, Dashboard::View.new(translate, VERSION, names))
+      # OpenVR の接続はボタン入力と共有している。設定画面には、その接続の IVROverlay だけを貸す。
+      overlay = Dashboard::SharedOpenVROverlay.new(
+        -> { parts.openvr.opened? },
+        -> { parts.openvr.generation.to_i64 },
+        ->(version : String) do
+          # ライブラリが求める版が、このアプリが確かめた版と違えば貸さない。FnTable の並びが違うためである。
+          version == SteamVR::OpenVRRepository::IVROVERLAY_VERSION ? parts.openvr.overlay_table : Pointer(Void).null
+        end)
+      dashboard = Dashboard::Usecase.new(overlay, @config, Dashboard::View.new(translate, VERSION, names))
       dashboard.languages = Runtime::I18n.settings
       dashboard.buttons = PowerOff::Hand.values.to_h { |hand| {hand, SteamVR::Bindings.buttons(hand)} }
       dashboard.status = -> { snapshot }

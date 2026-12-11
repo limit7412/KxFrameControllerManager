@@ -8,11 +8,14 @@ require "ovr_overlaykit_cr"
 # ここでは、ライブラリの型へ Dashboard の中の名前を付ける。
 # 画面（View）と進め方（Usecase）は、これまでと同じ名前で描く先を呼べる。
 #
-# SteamVR への接続は、まだこのアプリの SteamVR::Repository が持つ。
-# タブの作り直しに要る呼び出しがライブラリに入ってから替える。
+# SteamVR へタブを出す手段と、タブの寿命の管理も、ライブラリのものを使う。
+# OpenVR の接続そのものは、ボタン入力と共有するので、このアプリの SteamVR::Repository が持つ。
+# ライブラリには、その接続を借りる SharedOpenVROverlay で渡す。
 module Dashboard
   alias Color = OvrOverlaykit::Color
   alias Align = OvrOverlaykit::Align
   alias Canvas = OvrOverlaykit::Canvas
   alias CairoCanvas = OvrOverlaykit::CairoCanvas
+  alias OverlayRepository = OvrOverlaykit::OverlayRepository
+  alias SharedOpenVROverlay = OvrOverlaykit::SharedOpenVROverlay
 end
