@@ -4,7 +4,7 @@ require "../../src/steamvr/repository"
 require "../../src/steamvr/ffi"
 require "../../src/power_off/repository"
 require "../../src/power_save/repository"
-require "../../src/dashboard/canvas"
+require "../../src/dashboard/overlaykit"
 require "../../src/dashboard/view"
 
 # 外部境界のテスト用実装。

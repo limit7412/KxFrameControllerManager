@@ -12,7 +12,6 @@
 require "file_utils"
 require "../src/config/usecase"
 require "../src/runtime/i18n"
-require "../src/dashboard/cairo"
 require "../src/dashboard/view"
 
 output = ARGV.first? || File.join("tmp", "dashboard-preview")

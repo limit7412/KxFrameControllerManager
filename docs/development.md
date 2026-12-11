@@ -6,7 +6,7 @@
 - 静的ライブラリ：`libz.a`、`libssl.a`、`libcrypto.a`、`libpcre2-8.a`
   - Ubuntu なら `sudo apt-get install zlib1g-dev libssl-dev libpcre2-dev`
 
-依存する shard は無い。`shards install` は要らない。
+依存する shard は [ovr_overlaykit_cr](https://github.com/limit7412/ovr_overlaykit_cr)（設定画面の描く先）の 1 つである。`scripts/build.sh` が取得する。spec だけを回すときは、先に `shards install` を実行する。
 
 ## ビルド
 
@@ -73,6 +73,7 @@ tar.gz を作るのは `scripts/package.sh` で、手元でも `scripts/package.
 ## テスト
 
 ```sh
+shards install
 crystal tool format --check src spec
 crystal spec
 crystal build --cross-compile --target aarch64-unknown-linux-gnu src/main.cr -o kx

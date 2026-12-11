@@ -1,7 +1,7 @@
 require "../config/models"
 require "../config/usecase"
 require "../power_off/models"
-require "./canvas"
+require "./overlaykit"
 require "./models"
 
 module Dashboard

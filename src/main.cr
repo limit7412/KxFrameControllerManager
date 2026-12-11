@@ -29,7 +29,6 @@ require "./update/auto_updater"
 require "./update/installer"
 require "./update/repository"
 require "./update/usecase"
-require "./dashboard/cairo"
 require "./dashboard/usecase"
 
 # composition root。

@@ -7,7 +7,7 @@
 # 手順を 2 か所に書くと、片方だけ直したときに配布物と手元ビルドが食い違う（KxNotifyUtils の issue #20）。
 #
 # 前提:
-#   - Crystal（PATH に crystal があること）
+#   - Crystal（PATH に crystal と shards があること）
 #   - 静的ライブラリ: libz.a、libssl.a、libcrypto.a、libpcre2-8.a
 #     Ubuntu なら zlib1g-dev、libssl-dev、libpcre2-dev で入る
 #
@@ -69,6 +69,10 @@ arguments=(build src/main.cr -o "$output" --link-flags "$link_flags")
 if [ "$debug" = false ]; then
   arguments+=(--release --no-debug)
 fi
+
+# 描く先（ovr_overlaykit_cr）は shard で取る。
+echo "==> shard を取得する"
+shards install
 
 echo "==> 本体をビルドする"
 echo "link flags: $link_flags"
