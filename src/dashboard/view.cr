@@ -78,17 +78,21 @@ module Dashboard
     WIDTH  = 1024
     HEIGHT =  640
 
-    BACKGROUND = Color.hex(0x15171c)
-    PANEL      = Color.hex(0x1f232b)
-    LINE       = Color.hex(0x333944)
-    TEXT       = Color.hex(0xe8eaee)
-    MUTED      = Color.hex(0x9aa3b2)
-    ACCENT     = Color.hex(0x5aa9ff)
-    OK         = Color.hex(0x4cc38a)
-    WARN       = Color.hex(0xe5b454)
-    NG         = Color.hex(0xef6b6b)
-    DANGER     = Color.hex(0xd9534f)
-    BUTTON     = Color.hex(0x2a2f39)
+    # 色、字の大きさ、部品の形は、ライブラリ（ovr_overlaykit_cr）の既定のテーマから取る。
+    # KxNotifyUtils も同じテーマを使う。SteamVR のダッシュボードでは 2 つのタブが隣に並ぶので、
+    # 同じ作者の道具だと分かるようにしている。部品（ボタン、入と切、タブなど）は WIDGETS が描く。
+    THEME   = OvrOverlaykit::Theme.default
+    WIDGETS = OvrOverlaykit::Widgets.new(THEME)
+
+    BACKGROUND = THEME.roles.background
+    PANEL      = THEME.roles.panel
+    LINE       = THEME.roles.line
+    TEXT       = THEME.roles.text
+    MUTED      = THEME.roles.muted
+    ACCENT     = THEME.roles.accent
+    OK         = THEME.roles.ok
+    WARN       = THEME.roles.warn
+    NG         = THEME.roles.ng
 
     # 右の列の設定の並び。
     HOLD_FIELDS        = %w[power_off.enabled input.left_button input.right_button power_off.hold_ms power_off.warn_ms power_off.cooldown_ms power_off.target input.priority]
@@ -107,10 +111,10 @@ module Dashboard
     ARROW_W      =  48.0
     VALUE_W      = 168.0
     TOGGLE_W     = 104.0
-    TITLE_SIZE   =  26.0
-    HEADING_SIZE =  22.0
-    BODY_SIZE    =  20.0
-    SMALL_SIZE   =  16.0
+    TITLE_SIZE   = THEME.type.title
+    HEADING_SIZE = THEME.type.heading
+    BODY_SIZE    = THEME.type.body
+    SMALL_SIZE   = THEME.type.small
 
     # 長い文字列を枠へ収めるとき、ここまでは字を小さくする。それでも収まらなければ末尾を「…」で切る。
     MIN_FIT_RATIO = 0.72
@@ -196,7 +200,7 @@ module Dashboard
 
     private def status(canvas : Canvas, snapshot : Snapshot?) : Nil
       top = 80.0
-      canvas.fill_rect(LEFT_X, top, LEFT_W, 268.0, PANEL, 14.0)
+      WIDGETS.panel(canvas, LEFT_X, top, LEFT_W, 268.0)
       canvas.text(LEFT_X + 20, top + 30, t("dashboard.status"), HEADING_SIZE, TEXT, bold: true)
       return canvas.text(LEFT_X + 20, top + 76, t("dashboard.loading"), BODY_SIZE, MUTED) unless snapshot
 
@@ -228,7 +232,7 @@ module Dashboard
 
     private def disconnect(canvas : Canvas, state : ViewState, hits : Array(Hit)) : Nil
       top = 364.0
-      canvas.fill_rect(LEFT_X, top, LEFT_W, 252.0, PANEL, 14.0)
+      WIDGETS.panel(canvas, LEFT_X, top, LEFT_W, 252.0)
       canvas.text(LEFT_X + 20, top + 30, t("dashboard.disconnect"), HEADING_SIZE, TEXT, bold: true)
 
       width = (LEFT_W - 40 - 2 * 12) / 3
@@ -237,11 +241,8 @@ module Dashboard
         y = top + 58
         armed = state.armed == target
         enabled = !state.running?
-        fill = armed ? DANGER : BUTTON
-        canvas.fill_rect(x, y, width, 64.0, fill, 10.0)
-        canvas.stroke_rect(x, y, width, 64.0, enabled ? DANGER : LINE, 10.0, 2.0)
         label = armed ? t("dashboard.disconnect.confirm") : t("dashboard.disconnect.#{target}")
-        fit_text(canvas, x + width / 2, y + 32, label, armed ? SMALL_SIZE : BODY_SIZE, enabled ? TEXT : MUTED, width - 12, bold: armed, align: Align::Center)
+        WIDGETS.danger_button(canvas, x, y, width, 64.0, label, armed: armed, enabled: enabled)
         hits << Hit.new(x, y, width, 64.0, "disconnect:#{target}") if enabled
       end
 
@@ -259,8 +260,7 @@ module Dashboard
       Tab.each do |tab|
         x = RIGHT_X + tab.value * width
         selected = tab == current
-        canvas.fill_rect(x + 2, 80.0, width - 4, 52.0, selected ? ACCENT : PANEL, 12.0)
-        fit_text(canvas, x + width / 2, 106.0, t("dashboard.tab.#{tab.to_s.underscore}"), BODY_SIZE, selected ? BACKGROUND : TEXT, width - 16, bold: selected, align: Align::Center)
+        WIDGETS.tab(canvas, x + 2, 80.0, width - 4, 52.0, t("dashboard.tab.#{tab.to_s.underscore}"), selected, padding: 6.0)
         hits << Hit.new(x, 80.0, width, 52.0, "tab:#{tab.to_s.underscore}")
       end
     end
@@ -294,13 +294,11 @@ module Dashboard
     end
 
     private def toggle(canvas : Canvas, x : Float64, y : Float64, on : Bool, label : String) : Nil
-      canvas.fill_rect(x, y, TOGGLE_W, CONTROL_H, on ? OK : BUTTON, CONTROL_H / 2)
-      fit_text(canvas, x + TOGGLE_W / 2, y + CONTROL_H / 2, label, BODY_SIZE, on ? BACKGROUND : MUTED, TOGGLE_W - 12, bold: true, align: Align::Center)
+      WIDGETS.toggle(canvas, x, y, TOGGLE_W, CONTROL_H, on, label)
     end
 
     private def arrow(canvas : Canvas, x : Float64, y : Float64, label : String) : Nil
-      canvas.fill_rect(x, y, ARROW_W, CONTROL_H, BUTTON, 10.0)
-      canvas.text(x + ARROW_W / 2, y + CONTROL_H / 2, label, BODY_SIZE, ACCENT, bold: true, align: Align::Center)
+      WIDGETS.arrow(canvas, x, y, ARROW_W, CONTROL_H, label, size: BODY_SIZE)
     end
 
     private def footer(canvas : Canvas, state : ViewState) : Nil
@@ -413,7 +411,7 @@ module Dashboard
     # 更新のタブの下半分。版と最後の確認、今の段階か最後の結末、2 つのボタン、知らせを並べる。
     private def update_panel(canvas : Canvas, state : ViewState, root : Config::Root, hits : Array(Hit)) : Nil
       top = FIELDS_TOP + UPDATE_FIELDS.size * ROW_H + 12
-      canvas.fill_rect(RIGHT_X, top, RIGHT_W, 300.0, PANEL, 14.0)
+      WIDGETS.panel(canvas, RIGHT_X, top, RIGHT_W, 300.0)
       update = state.snapshot.try(&.update)
       return canvas.text(RIGHT_X + 20, top + 32, t("dashboard.loading"), BODY_SIZE, MUTED) unless update
 
@@ -457,16 +455,13 @@ module Dashboard
       check_x = RIGHT_X + 20
       run_x = check_x + width + 12
       can_run = !busy && update.service_installed
-      canvas.fill_rect(check_x, buttons_top, width, 56.0, BUTTON, 10.0)
-      canvas.stroke_rect(check_x, buttons_top, width, 56.0, busy ? LINE : ACCENT, 10.0, 2.0)
-      fit_text(canvas, check_x + width / 2, buttons_top + 28, t(state.checking? ? "dashboard.update.checking" : "dashboard.update.check"), BODY_SIZE, busy ? MUTED : TEXT, width - 16, align: Align::Center)
+      WIDGETS.button(canvas, check_x, buttons_top, width, 56.0, t(state.checking? ? "dashboard.update.checking" : "dashboard.update.check"), enabled: !busy)
       hits << Hit.new(check_x, buttons_top, width, 56.0, "update:check") unless busy
 
       armed = state.armed == "update"
-      canvas.fill_rect(run_x, buttons_top, width, 56.0, armed ? ACCENT : BUTTON, 10.0)
-      canvas.stroke_rect(run_x, buttons_top, width, 56.0, can_run ? ACCENT : LINE, 10.0, 2.0)
       label = armed ? t("dashboard.update.confirm") : t("dashboard.update.run")
-      fit_text(canvas, run_x + width / 2, buttons_top + 28, label, armed ? SMALL_SIZE : BODY_SIZE, armed ? BACKGROUND : (can_run ? TEXT : MUTED), width - 16, bold: armed, align: Align::Center)
+      # 確認を待っている間は、強調の色で塗る。確認の文言は長いので、小さい字にする。
+      WIDGETS.button(canvas, run_x, buttons_top, width, 56.0, label, enabled: can_run, primary: armed, size: armed ? SMALL_SIZE : BODY_SIZE)
       hits << Hit.new(run_x, buttons_top, width, 56.0, "update:run") if can_run
 
       message = state.update_message || (update.service_installed ? nil : t("dashboard.update.not_installed"))
@@ -492,7 +487,7 @@ module Dashboard
       canvas.text(RIGHT_X + 8, FIELDS_TOP + SECTION_H / 2, OYASUMIVR_HEADING, HEADING_SIZE, TEXT, bold: true)
       canvas.line(RIGHT_X, FIELDS_TOP + SECTION_H, RIGHT_X + RIGHT_W, FIELDS_TOP + SECTION_H, LINE, 1.0)
       top = FIELDS_TOP + SECTION_H + INTEGRATION_FIELDS.size * ROW_H + 12
-      canvas.fill_rect(RIGHT_X, top, RIGHT_W, 300.0, PANEL, 14.0)
+      WIDGETS.panel(canvas, RIGHT_X, top, RIGHT_W, 300.0)
       status = state.snapshot.try(&.oyasumivr)
       return canvas.text(RIGHT_X + 20, top + 32, t("dashboard.loading"), BODY_SIZE, MUTED) unless status
 
@@ -538,7 +533,7 @@ module Dashboard
     # 自動起動は設定ファイルの項目ではなく systemd のユニットの状態なので、Editor::FIELDS には載せず、ここで描く。
     private def general_panel(canvas : Canvas, state : ViewState, hits : Array(Hit)) : Nil
       top = GENERAL_PANEL_TOP
-      canvas.fill_rect(RIGHT_X, top, RIGHT_W, GENERAL_PANEL_H, PANEL, 14.0)
+      WIDGETS.panel(canvas, RIGHT_X, top, RIGHT_W, GENERAL_PANEL_H)
       snapshot = state.snapshot
       autostart = snapshot.try(&.autostart)
 
@@ -560,10 +555,9 @@ module Dashboard
       button_x = RIGHT_X + 20
       button_y = top + 8 + ROW_H + 4
       button_w = RIGHT_W - 40
-      canvas.fill_rect(button_x, button_y, button_w, 52.0, armed ? DANGER : BUTTON, 10.0)
-      canvas.stroke_rect(button_x, button_y, button_w, 52.0, enabled ? DANGER : LINE, 10.0, 2.0)
       label = armed ? t("dashboard.quit.confirm") : t("dashboard.quit")
-      fit_text(canvas, button_x + button_w / 2, button_y + 26, label, BODY_SIZE, enabled ? TEXT : MUTED, button_w - 16, bold: armed, align: Align::Center)
+      # 幅が広いので、確認の文言も本文の大きさで描く。
+      WIDGETS.danger_button(canvas, button_x, button_y, button_w, 52.0, label, armed: armed, enabled: enabled, armed_size: BODY_SIZE)
       hits << Hit.new(button_x, button_y, button_w, 52.0, "quit") if enabled
 
       message = state.general_message
