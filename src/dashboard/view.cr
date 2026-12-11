@@ -27,19 +27,6 @@ module Dashboard
     Error
   end
 
-  # 押せる場所 1 つ。action は usecase が読み分ける綴りである。
-  #
-  # - "tab:hold" / "tab:power" / "tab:integration" / "tab:update" / "tab:general"
-  # - "disconnect:left" / "disconnect:right" / "disconnect:both"
-  # - "update:check"（新しい版があるかだけを見る） / "update:run"（今すぐ更新する）
-  # - "autostart"（自動起動を切り替える） / "quit"（常駐を終える）
-  # - "set:<セクション.キー>:<+1 か -1>"（Toggle は +1 だけ）
-  record Hit, x : Float64, y : Float64, w : Float64, h : Float64, action : String do
-    def contains?(px : Float64, py : Float64) : Bool
-      px >= x && px < x + w && py >= y && py < y + h
-    end
-  end
-
   # 画面の状態のうち、設定と常駐の状態のどちらでもないもの。
   class ViewState
     property tab : Tab = Tab::Hold
@@ -100,6 +87,13 @@ module Dashboard
     INTEGRATION_FIELDS = %w[oyasumivr.delegate]
     UPDATE_FIELDS      = %w[update.auto_update update.check_interval_h]
     GENERAL_FIELDS     = %w[language]
+    TAB_FIELDS         = {
+      Tab::Hold        => HOLD_FIELDS,
+      Tab::Power       => POWER_FIELDS,
+      Tab::Integration => INTEGRATION_FIELDS,
+      Tab::Update      => UPDATE_FIELDS,
+      Tab::General     => GENERAL_FIELDS,
+    }
 
     LEFT_X       =  24.0
     LEFT_W       = 380.0
@@ -120,6 +114,37 @@ module Dashboard
     MIN_FIT_RATIO = 0.72
     # 字を小さくするときに、枠の幅に対して残す余裕。
     FIT_MARGIN = 0.97
+
+    # 連携のタブの小見出しの高さ。
+    SECTION_H = 40.0
+    # OyasumiVR の小見出し。製品の名前なので訳さない。
+    OYASUMIVR_HEADING = "OyasumiVR"
+
+    TAB_TOP = 80.0
+    TAB_H   = 52.0
+
+    # 右の列の寸法。ライブラリの既定の値に頼らず、この画面の値を渡す。
+    # ライブラリの既定が変わっても、この画面の見た目が変わらないようにするためである。
+    COLUMN_STYLE = OvrOverlaykit::SettingsColumn::Style.new(
+      area: OvrOverlaykit::Rect.new(RIGHT_X, TAB_TOP, RIGHT_W, HEIGHT - 24.0 - TAB_TOP),
+      tab_h: TAB_H,
+      tab_inset: 2.0,
+      tab_pad: 6.0,
+      content_gap: FIELDS_TOP - TAB_TOP - TAB_H,
+      row_h: ROW_H,
+      heading_h: SECTION_H,
+      label_inset: 8.0,
+      label_gap: 12.0,
+      control_h: CONTROL_H,
+      control_inset: 4.0,
+      toggle_w: TOGGLE_W,
+      arrow_w: ARROW_W,
+      value_w: VALUE_W,
+      value_pad: 4.0,
+      stepper_labels: {"−", "+"},
+      choice_labels: {"◀", "▶"},
+      fit_margin: FIT_MARGIN,
+    )
 
     # language_names は設定 language の値（ja など）と、その言語での名前（日本語 など）の対応である。
     def initialize(@translate : Proc(String, Hash(String, String), String), @version : String,
@@ -143,21 +168,10 @@ module Dashboard
       header(canvas)
       status(canvas, state.snapshot)
       disconnect(canvas, state, hits)
-      tabs(canvas, state.tab, hits)
-      fields = case state.tab
-               in .hold?        then HOLD_FIELDS
-               in .power?       then POWER_FIELDS
-               in .integration? then INTEGRATION_FIELDS
-               in .update?      then UPDATE_FIELDS
-               in .general?     then GENERAL_FIELDS
-               end
-      # 連携のタブは、連携先ごとの小見出しの下に項目を並べる。
-      fields_top = state.tab.integration? ? FIELDS_TOP + SECTION_H : FIELDS_TOP
-      fields.each_with_index do |key, index|
-        row(canvas, root, state.snapshot, key, fields_top + index * ROW_H, hits)
-      end
-      integration_panel(canvas, state) if state.tab.integration?
-      update_panel(canvas, state, root, hits) if state.tab.update?
+      # タブと項目の行は、ライブラリの列が描く。アプリに固有の枠は、返ってきた行の下端から下へ描く。
+      bottom = settings_column.render(canvas, hits, settings_tabs(root, state.snapshot), tab_key(state.tab))
+      integration_panel(canvas, state, bottom) if state.tab.integration?
+      update_panel(canvas, state, root, hits, bottom) if state.tab.update?
       general_panel(canvas, state, hits) if state.tab.general?
       footer(canvas, state)
       hits
@@ -254,51 +268,43 @@ module Dashboard
       end
     end
 
-    private def tabs(canvas : Canvas, current : Tab, hits : Array(Hit)) : Nil
-      # 幅は整数へ切り捨てる。端数があると、隣り合うタブの押せる場所が丸めの誤差で重なる。
-      width = (RIGHT_W / Tab.values.size).floor
-      Tab.each do |tab|
-        x = RIGHT_X + tab.value * width
-        selected = tab == current
-        WIDGETS.tab(canvas, x + 2, 80.0, width - 4, 52.0, t("dashboard.tab.#{tab.to_s.underscore}"), selected, padding: 6.0)
-        hits << Hit.new(x, 80.0, width, 52.0, "tab:#{tab.to_s.underscore}")
+    # 右の列を描く、ライブラリの部品。寸法は COLUMN_STYLE で渡す。
+    # 入と切の文言は描くたびに引くので、言語を切り替えた直後の画面にも今の言語で出る。
+    getter settings_column : OvrOverlaykit::SettingsColumn do
+      OvrOverlaykit::SettingsColumn.new(WIDGETS, THEME, COLUMN_STYLE, ->(on : Bool) { t(on ? "dashboard.on" : "dashboard.off") })
+    end
+
+    # タブの名前。押せる場所の "tab:<名前>" と、Usecase の Tab.parse が同じ綴りを使う。
+    private def tab_key(tab : Tab) : String
+      tab.to_s.underscore
+    end
+
+    # 右の列に並べるタブと項目の宣言を、今の設定から作る。
+    private def settings_tabs(root : Config::Root, snapshot : Snapshot?) : Array(OvrOverlaykit::SettingsTab)
+      Tab.values.map do |tab|
+        settings = TAB_FIELDS[tab].map { |key| setting(root, snapshot, key) }
+        # 連携のタブは、連携先ごとの小見出しの下に項目を並べる。
+        if tab.integration?
+          settings.unshift(OvrOverlaykit::Setting.new("oyasumivr", OYASUMIVR_HEADING, OvrOverlaykit::SettingKind::Heading))
+        end
+        OvrOverlaykit::SettingsTab.new(tab_key(tab), t("dashboard.tab.#{tab_key(tab)}"), settings)
       end
     end
 
-    private def row(canvas : Canvas, root : Config::Root, snapshot : Snapshot?, key : String, top : Float64, hits : Array(Hit)) : Nil
-      field = Editor::FIELDS[key]
-      center = top + ROW_H / 2
-      canvas.line(RIGHT_X, top + ROW_H, RIGHT_X + RIGHT_W, top + ROW_H, LINE, 1.0)
-      right = RIGHT_X + RIGHT_W - 4
-      control_top = center - CONTROL_H / 2
-      # 項目名は操作の部品の左端までに収める。
-      controls_left = field.kind.toggle? ? right - TOGGLE_W : right - ARROW_W * 2 - VALUE_W
-      fit_text(canvas, RIGHT_X + 8, center, t("dashboard.field.#{key}"), BODY_SIZE, TEXT, controls_left - RIGHT_X - 20)
-      case field.kind
+    private def setting(root : Config::Root, snapshot : Snapshot?, key : String) : OvrOverlaykit::Setting
+      label = t("dashboard.field.#{key}")
+      case Editor::FIELDS[key].kind
       in .toggle?
-        on = value_of(root, key) == "true"
-        x = right - TOGGLE_W
-        toggle(canvas, x, control_top, on, t(on ? "dashboard.on" : "dashboard.off"))
-        hits << Hit.new(x, control_top, TOGGLE_W, CONTROL_H, "set:#{key}:+1")
-      in .choice?, .stepper?
-        plus_x = right - ARROW_W
-        value_x = plus_x - VALUE_W
-        minus_x = value_x - ARROW_W
-        less, more = field.kind.choice? ? {"◀", "▶"} : {"−", "+"}
-        arrow(canvas, minus_x, control_top, less)
-        arrow(canvas, plus_x, control_top, more)
-        fit_text(canvas, value_x + VALUE_W / 2, center, display(root, snapshot, key), BODY_SIZE, TEXT, VALUE_W - 8, align: Align::Center)
-        hits << Hit.new(minus_x, control_top, ARROW_W, CONTROL_H, "set:#{key}:-1")
-        hits << Hit.new(plus_x, control_top, ARROW_W, CONTROL_H, "set:#{key}:+1")
+        OvrOverlaykit::Setting.new(key, label, OvrOverlaykit::SettingKind::Toggle, on: value_of(root, key) == "true")
+      in .choice?
+        OvrOverlaykit::Setting.new(key, label, OvrOverlaykit::SettingKind::Choice, value: display(root, snapshot, key))
+      in .stepper?
+        OvrOverlaykit::Setting.new(key, label, OvrOverlaykit::SettingKind::Stepper, value: display(root, snapshot, key))
       end
     end
 
     private def toggle(canvas : Canvas, x : Float64, y : Float64, on : Bool, label : String) : Nil
       WIDGETS.toggle(canvas, x, y, TOGGLE_W, CONTROL_H, on, label)
-    end
-
-    private def arrow(canvas : Canvas, x : Float64, y : Float64, label : String) : Nil
-      WIDGETS.arrow(canvas, x, y, ARROW_W, CONTROL_H, label, size: BODY_SIZE)
     end
 
     private def footer(canvas : Canvas, state : ViewState) : Nil
@@ -409,8 +415,8 @@ module Dashboard
     end
 
     # 更新のタブの下半分。版と最後の確認、今の段階か最後の結末、2 つのボタン、知らせを並べる。
-    private def update_panel(canvas : Canvas, state : ViewState, root : Config::Root, hits : Array(Hit)) : Nil
-      top = FIELDS_TOP + UPDATE_FIELDS.size * ROW_H + 12
+    private def update_panel(canvas : Canvas, state : ViewState, root : Config::Root, hits : Array(Hit), bottom : Float64) : Nil
+      top = bottom + 12
       WIDGETS.panel(canvas, RIGHT_X, top, RIGHT_W, 300.0)
       update = state.snapshot.try(&.update)
       return canvas.text(RIGHT_X + 20, top + 32, t("dashboard.loading"), BODY_SIZE, MUTED) unless update
@@ -473,20 +479,13 @@ module Dashboard
       end
     end
 
-    # 連携のタブの小見出しの高さ。
-    SECTION_H = 40.0
-    # OyasumiVR の小見出し。製品の名前なので訳さない。
-    OYASUMIVR_HEADING = "OyasumiVR"
-
-    # 連携のタブのうち、項目の行のほか。OyasumiVR の小見出しを上に置き、
-    # 項目の下の枠に helper の状態と版、Steam Link で PC につないでいるか、明るさを今どちらが変えるかを並べて、
-    # 任せたときの動きを説明する。
+    # 連携のタブのうち、小見出しと項目の行のほか。項目の下の枠に helper の状態と版、
+    # Steam Link で PC につないでいるか、明るさを今どちらが変えるかを並べて、任せたときの動きを説明する。
+    # bottom は項目の行の下端である。
     #
     # 連携先が増えたら、小見出しと項目と枠の組を下へ足す。
-    private def integration_panel(canvas : Canvas, state : ViewState) : Nil
-      canvas.text(RIGHT_X + 8, FIELDS_TOP + SECTION_H / 2, OYASUMIVR_HEADING, HEADING_SIZE, TEXT, bold: true)
-      canvas.line(RIGHT_X, FIELDS_TOP + SECTION_H, RIGHT_X + RIGHT_W, FIELDS_TOP + SECTION_H, LINE, 1.0)
-      top = FIELDS_TOP + SECTION_H + INTEGRATION_FIELDS.size * ROW_H + 12
+    private def integration_panel(canvas : Canvas, state : ViewState, bottom : Float64) : Nil
+      top = bottom + 12
       WIDGETS.panel(canvas, RIGHT_X, top, RIGHT_W, 300.0)
       status = state.snapshot.try(&.oyasumivr)
       return canvas.text(RIGHT_X + 20, top + 32, t("dashboard.loading"), BODY_SIZE, MUTED) unless status

@@ -111,7 +111,7 @@ describe Dashboard::Usecase do
   it "押した場所の操作で設定を保存する" do
     usecase, repository, config, _ = build
     usecase.tick
-    hit = hit_for(usecase, "set:power_off.enabled:+1")
+    hit = hit_for(usecase, "set:power_off.enabled:0")
     click(repository, hit.x + 1, hit.y + 1)
     usecase.tick
     config.current.power_off.enabled.should be_false
@@ -119,7 +119,7 @@ describe Dashboard::Usecase do
 
   it "ボタンを変えたら、反映待ちにする" do
     usecase, _, config, _ = build
-    usecase.act("set:input.right_button:+1")
+    usecase.act("set:input.right_button:1")
     config.current.input.right_button.should eq "a"
     usecase.state.rebind_pending?.should be_true
     usecase.rebound
@@ -579,8 +579,12 @@ describe Dashboard::View do
       actions.concat(view.render(Fakes::Canvas.new, state, Config::Root.default).map(&.action))
     end
     Dashboard::Editor::FIELDS.each do |key, field|
-      actions.should contain "set:#{key}:+1"
-      actions.should contain "set:#{key}:-1" unless field.kind.toggle?
+      if field.kind.toggle?
+        actions.should contain "set:#{key}:0"
+      else
+        actions.should contain "set:#{key}:1"
+        actions.should contain "set:#{key}:-1"
+      end
     end
     actions.should contain "disconnect:both"
   end

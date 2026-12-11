@@ -15,6 +15,14 @@ module Dashboard
   alias Color = OvrOverlaykit::Color
   alias Align = OvrOverlaykit::Align
   alias Canvas = OvrOverlaykit::Canvas
+  # 押せる場所 1 つ。action は usecase が読み分ける綴りである。
+  #
+  # - "tab:hold" / "tab:power" / "tab:integration" / "tab:update" / "tab:general"
+  # - "disconnect:left" / "disconnect:right" / "disconnect:both"
+  # - "update:check"（新しい版があるかだけを見る） / "update:run"（今すぐ更新する）
+  # - "autostart"（自動起動を切り替える） / "quit"（常駐を終える）
+  # - "set:<セクション.キー>:<1 か -1>"（Toggle は 0）
+  alias Hit = OvrOverlaykit::Hit
   alias CairoCanvas = OvrOverlaykit::CairoCanvas
   alias OverlayRepository = OvrOverlaykit::OverlayRepository
   alias SharedOpenVROverlay = OvrOverlaykit::SharedOpenVROverlay
