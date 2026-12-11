@@ -392,52 +392,94 @@ module Fakes
     end
   end
 
-  # 設定画面のオーバーレイを持つ SteamVR の偽物。
-  class OverlayRepository < SteamVRRepository
+  # 設定画面のタブを出す手段の偽物。ライブラリの OverlayRepository を継ぐ。
+  #
+  # ハンドルは、作った順にタブが 10、20、アイコンが 11、21 と進む。
+  class OverlayRepository < OvrOverlaykit::OverlayRepository
+    # IVROverlay を使えるか。偽なら open が失敗する。
     property overlay_ok : Bool = true
     property fail_create : Bool = false
     property visible : Bool = true
     property created : Int32 = 0
     property destroyed : Array(UInt64) = [] of UInt64
     property uploads : Array({UInt64, Int32, Int32}) = [] of {UInt64, Int32, Int32}
-    # 次の poll_overlay_events で返すイベント。返したら空にする。
-    property pending_overlay_events : Array(SteamVR::OverlayEvent) = [] of SteamVR::OverlayEvent
+    # OpenVR を開き直すたびに進む番号。進めると、開き直すまで opened? が偽になる。
+    property generation : Int32 = 1
+    # 次の input で返すもの。返したら空にする。
+    property pending_clicks : Array(OvrOverlaykit::Click) = [] of OvrOverlaykit::Click
+    property pending_closed : Bool = false
+    property pending_shown : Bool = false
+    getter pointer_enabled : Array(UInt64) = [] of UInt64
+    getter close_enabled : Array(UInt64) = [] of UInt64
 
     def initialize
-      @opened = true
+      @opened_generation = nil.as(Int32?)
     end
 
-    def overlay_available? : Bool
-      @opened && @overlay_ok
-    end
-
-    def create_dashboard_overlay(key : String, name : String) : {UInt64, UInt64}?
-      return nil if @fail_create
-      @created += 1
-      {@created.to_u64 * 10, @created.to_u64 * 10 + 1}
-    end
-
-    def destroy_overlay(handle : UInt64) : Nil
-      @destroyed << handle
-    end
-
-    def configure_overlay(handle : UInt64, width_m : Float32, mouse_width : Int32, mouse_height : Int32) : Bool
+    def open : Bool
+      return false unless @overlay_ok
+      @opened_generation = @generation
       true
     end
 
-    def set_overlay_raw(handle : UInt64, pixels : Bytes, width : Int32, height : Int32) : Bool
+    def opened? : Bool
+      @overlay_ok && @opened_generation == @generation
+    end
+
+    def close : Nil
+      @opened_generation = nil
+    end
+
+    def create_dashboard(key : String, name : String, width_m : Float32) : UInt64?
+      return nil if @fail_create
+      @created += 1
+      @created.to_u64 * 10
+    end
+
+    # ライブラリの実装と同じく、タブに続けてアイコンも消す。
+    def destroy(handle : UInt64) : Nil
+      @destroyed << handle
+      @destroyed << handle + 1
+    end
+
+    def set_raw(handle : UInt64, pixels : Bytes, width : Int32, height : Int32) : Bool
       @uploads << {handle, width, height}
       true
     end
 
-    def overlay_visible?(handle : UInt64) : Bool
+    def set_thumbnail(pixels : Bytes, width : Int32, height : Int32) : Bool
+      @uploads << {@created.to_u64 * 10 + 1, width, height}
+      true
+    end
+
+    def enable_pointer(handle : UInt64, width : Int32, height : Int32) : Bool
+      @pointer_enabled << handle
+      true
+    end
+
+    def enable_close(handle : UInt64) : Bool
+      @close_enabled << handle
+      true
+    end
+
+    def input(handle : UInt64, height : Int32) : OvrOverlaykit::Input
+      input = OvrOverlaykit::Input.new(@pending_clicks, closed: @pending_closed, shown: @pending_shown)
+      @pending_clicks = [] of OvrOverlaykit::Click
+      @pending_closed = false
+      @pending_shown = false
+      input
+    end
+
+    def show_keyboard(handle : UInt64, description : String, text : String, multiline : Bool) : Bool
+      false
+    end
+
+    def visible?(handle : UInt64) : Bool
       @visible
     end
 
-    def poll_overlay_events(handle : UInt64) : Array(SteamVR::OverlayEvent)
-      events = @pending_overlay_events
-      @pending_overlay_events = [] of SteamVR::OverlayEvent
-      events
+    def quit_requested? : Bool
+      false
     end
   end
 

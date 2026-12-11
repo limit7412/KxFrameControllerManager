@@ -63,9 +63,9 @@ private def build
   {usecase, repository, config, canvases}
 end
 
-# 画面の座標（左上が原点）を、オーバーレイのマウスの座標（左下が原点）にして押す。
+# 画面の座標（左上が原点）で押す。左下が原点の座標から直すのは、ライブラリの側である。
 private def click(repository : Fakes::OverlayRepository, x : Float64, y : Float64) : Nil
-  repository.pending_overlay_events << SteamVR::OverlayEvent.new(SteamVR::OverlayEventKind::MouseButtonUp, x.to_f32, (Dashboard::View::HEIGHT - y).to_f32)
+  repository.pending_clicks << OvrOverlaykit::Click.new(x, y)
 end
 
 private def hit_for(usecase : Dashboard::Usecase, action : String) : Dashboard::Hit
@@ -273,7 +273,7 @@ describe Dashboard::Usecase do
     usecase.quit = -> { quits += 1; true }
     usecase.standby = -> { standbys += 1; nil }
     usecase.tick
-    repository.pending_overlay_events << SteamVR::OverlayEvent.new(SteamVR::OverlayEventKind::Closed, 0_f32, 0_f32)
+    repository.pending_closed = true
     usecase.tick
     standbys.should eq 1
     quits.should eq 0
@@ -462,17 +462,45 @@ describe Dashboard::Usecase do
     repository.destroyed.should eq [20_u64, 21_u64]
   end
 
-  it "作れなかった接続では作り直さない" do
+  it "タブを作れなかったら、間隔を空けて試し直す" do
     usecase, repository, _, _ = build
     repository.fail_create = true
-    usecase.tick
-    usecase.tick
+    start = Time.instant
+    usecase.tick(start)
     repository.fail_create = false
-    usecase.tick
+    usecase.tick(start + 29.seconds)
     repository.created.should eq 0
-    repository.generation += 1
+    usecase.tick(start + 30.seconds)
+    repository.created.should eq 1
+  end
+
+  it "描画先を作れなければ、タブを消して以後は出さない" do
+    usecase, repository, _, _ = build
+    usecase.canvas_factory = ->(_w : Int32, _h : Int32) { nil.as(Dashboard::Canvas?) }
+    usecase.tick
+    repository.destroyed.should eq [10_u64, 11_u64]
     usecase.tick
     repository.created.should eq 1
+  end
+
+  it "タブを作ったら、レーザーの操作とアイコンの「閉じる」を有効にする" do
+    usecase, repository, _, _ = build
+    usecase.tick
+    repository.pointer_enabled.should eq [10_u64]
+    repository.close_enabled.should eq [10_u64]
+  end
+
+  it "タブが見えるようになったら、状態を読み直して描く" do
+    usecase, repository, _, _ = build
+    start = Time.instant
+    usecase.tick(start)
+    before = repository.uploads.size
+    reads = 0
+    usecase.status = -> { reads += 1; snapshot(errors: ["e#{reads}"]) }
+    repository.pending_shown = true
+    usecase.tick(start + 100.milliseconds)
+    reads.should eq 1
+    repository.uploads.size.should eq before + 1
   end
 
   it "無効にしたらタブを消し、作らない" do

@@ -1,7 +1,6 @@
 require "log"
 require "../config/usecase"
 require "../power_off/models"
-require "../steamvr/repository"
 require "./overlaykit"
 require "./models"
 require "./view"
@@ -10,6 +9,9 @@ module Dashboard
   # ダッシュボードのタブを作り、操作を受けて設定と切断へ流す。
   #
   # 主ループから tick を 1 拍ごとに呼ぶ。SteamVR につながっている間だけ呼ばれる前提である。
+  # タブを作ること、SteamVR の起動し直しに合わせて作り直すこと、Steam のバーに載らなかったタブを
+  # 作り直すことは、ライブラリの DashboardTab が受け持つ。ここは、作り直す間隔を渡すだけである。
+  #
   # 画面は IVROverlay の SetOverlayRaw で渡す。SetOverlayRaw は渡すたびに一瞬画面が消えるため、
   # 描き直すのは、見えている間に内容が変わったときだけにする（ポインタを動かしただけでは描き直さない）。
   class Usecase
@@ -68,11 +70,12 @@ module Dashboard
 
     getter state : ViewState = ViewState.new
 
-    def initialize(@repository : SteamVR::Repository, @config : Config::Usecase, @view : View)
-      @main = nil.as(UInt64?)
-      @thumbnail = nil.as(UInt64?)
-      @generation = nil.as(Int32?)
-      @failed_generation = nil.as(Int32?)
+    def initialize(@repository : OverlayRepository, @config : Config::Usecase, @view : View)
+      @tab = OvrOverlaykit::DashboardTab.new(
+        @repository, OVERLAY_KEY, OVERLAY_NAME, WIDTH_M,
+        recreate_delays: RECREATE_DELAYS, recreate_gap: RECREATE_GAP)
+      # 描画先を作れなかったら、以後はタブを出さない。libcairo が無いことは、動いている間は変わらない。
+      @canvas_failed = false
       @enabled = true
       @visible = false
       @dirty = true
@@ -80,9 +83,8 @@ module Dashboard
       @last_status = nil.as(Time::Instant?)
       @armed_at = nil.as(Time::Instant?)
       @canvas = nil.as(Canvas?)
-      @recreate_at = nil.as(Time::Instant?)
-      @recreate_count = 0
-      @create_at = nil.as(Time::Instant?)
+      @tab.on_create = ->(handle : UInt64) { prepare(handle) }
+      @tab.on_lose = -> { lose }
     end
 
     # 設定 dashboard.enabled を受け取る。無効にされたらタブを消す。
@@ -104,14 +106,19 @@ module Dashboard
 
     def tick(now : Time::Instant = Time.instant) : Nil
       return unless @enabled
-      return unless ensure_overlay(now)
-      main = @main.not_nil!
+      return if @canvas_failed
+      main = @tab.tick(now)
+      unless main
+        @visible = false
+        return
+      end
 
       # 期限切れの確認は、クリックを処理する前に取り消す。後にすると、4 秒を過ぎた 2 回目で切れてしまう。
       expire_arm(now)
-      @repository.poll_overlay_events(main).each { |event| handle(event, now) }
-      @visible = @repository.overlay_visible?(main)
-      return if recreate_if_due(now)
+      handle(@repository.input(main, View::HEIGHT), now)
+      # 入力を処理している間に、タブを消すことがある。
+      return unless @tab.active?
+      @visible = @repository.visible?(main)
 
       return unless @visible
       refresh_status(now)
@@ -121,16 +128,7 @@ module Dashboard
     # タブを消す。OpenVR を閉じる前に呼ぶ。
     # 画面を受け取っている途中のオーバーレイを残したまま閉じると、SteamVR 側が落ちた例がある（FrameMover）。
     def close : Nil
-      if @repository.opened?
-        @main.try { |handle| @repository.destroy_overlay(handle) }
-        @thumbnail.try { |handle| @repository.destroy_overlay(handle) }
-      end
-      @main = nil
-      @thumbnail = nil
-      @generation = nil
-      @recreate_at = nil
-      @recreate_count = 0
-      @create_at = nil
+      @tab.release
       @visible = false
       @dirty = true
     end
@@ -164,93 +162,50 @@ module Dashboard
       @hits = @view.render(canvas, @state, @config.current)
     end
 
-    # タブが無ければ作る。作ったら、次に作り直す予定を立てる（RECREATE_DELAYS）。
-    private def ensure_overlay(now : Time::Instant) : Bool
-      return false unless @repository.overlay_available?
-      generation = @repository.generation
-      # 開き直した OpenVR では前のハンドルは使えない。作り直す。
-      if @generation != generation
-        @main = nil
-        @thumbnail = nil
-        @generation = nil
-        @recreate_at = nil
-        @recreate_count = 0
-        @create_at = nil
+    # タブを作った直後に、操作とアイコンを用意する。作り直したときも呼ばれる。
+    private def prepare(main : UInt64) : Nil
+      canvas = @canvas || @canvas_factory.call(View::WIDTH, View::HEIGHT)
+      unless canvas
+        Log.error { "設定画面の描画先を作れなかったため、タブを出さない" }
+        @canvas_failed = true
+        @tab.release
+        return
       end
-      return true if @main
-      # 作り直しのために消した後は、RECREATE_GAP が過ぎるまで作らない。
-      create_at = @create_at
-      return false if create_at && now < create_at
-      return false if @failed_generation == generation
-
-      handles = @repository.create_dashboard_overlay(OVERLAY_KEY, OVERLAY_NAME)
-      unless handles && (canvas = @canvas || @canvas_factory.call(View::WIDTH, View::HEIGHT))
-        @failed_generation = generation
-        Log.error { "設定画面のタブを作れなかったため、次に SteamVR へつながるまで出さない" }
-        handles.try { |(main, thumbnail)| @repository.destroy_overlay(main); @repository.destroy_overlay(thumbnail) }
-        return false
-      end
-
-      main, thumbnail = handles
       @canvas = canvas
-      @main = main
-      @thumbnail = thumbnail
-      @generation = generation
-      @repository.configure_overlay(main, WIDTH_M, View::WIDTH, View::HEIGHT)
+
+      # 押せなくても画面は見られる。「閉じる」を出せなくても、画面そのものは使える。失敗はライブラリがログに残す。
+      @repository.enable_pointer(main, View::WIDTH, View::HEIGHT)
+      @repository.enable_close(main)
       if icon = @canvas_factory.call(THUMBNAIL_SIZE, THUMBNAIL_SIZE)
         @view.thumbnail(icon)
-        @repository.set_overlay_raw(thumbnail, icon.rgba, THUMBNAIL_SIZE, THUMBNAIL_SIZE)
+        @repository.set_thumbnail(icon.rgba, THUMBNAIL_SIZE, THUMBNAIL_SIZE)
       end
       @dirty = true
-      @create_at = nil
-      @recreate_at = RECREATE_DELAYS[@recreate_count]?.try { |delay| now + delay }
-      Log.info { "設定画面のタブを作った" }
-      true
     end
 
-    # 予定の時刻を過ぎていたら、作り直すためにタブを消す。消したら真を返す。
-    # 作るのは、RECREATE_GAP が過ぎた後の ensure_overlay である。
-    #
-    # タブが見えたなら、Steam のバーに載っている。バーに載っていないタブは開けないためである。
-    # その場合は予定を取り消す。開いている最中のタブを消すことも、これで避けられる。
-    private def recreate_if_due(now : Time::Instant) : Bool
-      recreate_at = @recreate_at || return false
-      if @visible
-        @recreate_at = nil
-        return false
-      end
-      return false if now < recreate_at
-
-      @recreate_count += 1
-      Log.info { "設定画面のタブがバーに載っていない場合に備えて、タブを消して作り直す（#{@recreate_count}/#{RECREATE_DELAYS.size} 回目）" }
-      @main.try { |handle| @repository.destroy_overlay(handle) }
-      @thumbnail.try { |handle| @repository.destroy_overlay(handle) }
-      @main = nil
-      @thumbnail = nil
-      @recreate_at = nil
-      @create_at = now + RECREATE_GAP
-      true
+    # タブが使えなくなったら、見えていないものとして扱い、次に作ったときに描き直す。
+    private def lose : Nil
+      @visible = false
+      @dirty = true
     end
 
-    private def handle(event : SteamVR::OverlayEvent, now : Time::Instant) : Nil
-      case event.kind
-      in .mouse_button_up?
-        # オーバーレイのマウスの座標は左下が原点である。画面の座標（左上が原点）へ直す。
-        x = event.x.to_f
-        y = View::HEIGHT - event.y.to_f
-        if hit = @hits.find(&.contains?(x, y))
+    # 前の拍からの入力を処理する。押された位置は、画面の座標（左上が原点）で届く。
+    private def handle(input : OvrOverlaykit::Input, now : Time::Instant) : Nil
+      input.clicks.each do |click|
+        if hit = @hits.find(&.contains?(click.x, click.y))
           act(hit.action, now)
         end
-      in .shown?
+      end
+      if input.shown
         @last_status = nil
         @dirty = true
-      in .closed?
+      end
+      if input.closed
         # ダッシュボードのアイコンの「閉じる」は SteamVR が出すボタンで、押すまでにアイコンへ
         # ポインタを合わせる手順を踏む。画面の「終了」と違い、2 回押しにはしない。
         #
         # 常駐は終えず、次に SteamVR が起動するまで休む。終えると、次に Frame を起動するまで戻らない。
         @standby.call
-      in .other?
       end
     end
 
@@ -266,10 +221,10 @@ module Dashboard
 
     private def draw : Nil
       canvas = @canvas
-      main = @main
+      main = @tab.handle
       return unless canvas && main
       render(canvas)
-      @repository.set_overlay_raw(main, canvas.rgba, View::WIDTH, View::HEIGHT)
+      @repository.set_raw(main, canvas.rgba, View::WIDTH, View::HEIGHT)
       @dirty = false
     end
 
