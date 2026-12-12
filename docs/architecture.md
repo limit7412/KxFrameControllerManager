@@ -42,7 +42,7 @@ src/
     settings_repository.cr           IVRSettings による設定値の読み書き
     bindings.cr                      既定バインドへ長押しのボタンを差し込む
   dashboard/                       設定画面（SteamVR のダッシュボードのタブ）
-    overlaykit.cr                    描く先と、タブを出す手段を持つライブラリ（ovr_overlaykit_cr）の型へ、Dashboard の中の名前を付ける
+    overlaykit.cr                    描く先、タブを出す手段、設定の列（SettingsColumn）、2 回押しの確認（Confirm）を持つライブラリ（ovr_overlaykit_cr）の型へ、Dashboard の中の名前を付ける
     models.cr                        画面へ見せる状態、画面から変える項目と 1 段ぶんの変え方
     view.cr                          画面の組み立てと、押せる場所の一覧
     usecase.cr                       タブの作成と破棄、操作の受け取り、描き直し、手動の切断、終了と自動起動

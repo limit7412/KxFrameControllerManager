@@ -81,7 +81,7 @@ module Dashboard
       @dirty = true
       @hits = [] of Hit
       @last_status = nil.as(Time::Instant?)
-      @armed_at = nil.as(Time::Instant?)
+      @confirm = OvrOverlaykit::Confirm.new(ARM_TIMEOUT)
       @canvas = nil.as(Canvas?)
       @tab.on_create = ->(handle : UInt64) { prepare(handle) }
       @tab.on_lose = -> { lose }
@@ -151,8 +151,9 @@ module Dashboard
       when "quit"
         press_quit(now)
       when "set"
-        key, _, direction = rest.rpartition(':')
-        change(key, direction.to_i)
+        if set = OvrOverlaykit::Action.parse_set(action)
+          change(*set)
+        end
       end
       @dirty = true
     end
@@ -231,16 +232,11 @@ module Dashboard
     # 切断は 2 回押しで動かす。VR の中では誤って触れやすく、確認のダイアログも出せない。
     private def press_disconnect(target : String, now : Time::Instant) : Nil
       return if @state.running?
-      expire_arm(now)
-      unless @state.armed == target
-        @state.armed = target
-        @armed_at = now
+      unless confirm(target, now)
         @state.message = nil
         return
       end
 
-      @state.armed = nil
-      @armed_at = nil
       hands = case target
               when "left"  then [PowerOff::Hand::Left]
               when "right" then [PowerOff::Hand::Right]
@@ -266,12 +262,19 @@ module Dashboard
       end
     end
 
+    # 期限を過ぎた確認待ちを取り消す。
     private def expire_arm(now : Time::Instant) : Nil
-      armed_at = @armed_at
-      return unless armed_at && now - armed_at >= ARM_TIMEOUT
+      return unless @confirm.expire(now)
       @state.armed = nil
-      @armed_at = nil
       @dirty = true
+    end
+
+    # 2 回押しの 1 回分を受ける。2 回目で通ったら真を返す。
+    # 確認待ちの対象と期限はライブラリの Confirm が持ち、画面の状態へはその写しを置く。
+    private def confirm(target : String, now : Time::Instant) : Bool
+      confirmed = @confirm.press(target, now)
+      @state.armed = @confirm.armed
+      confirmed
     end
 
     # 今すぐの更新も 2 回押しで動かす。常駐が再起動してタブが一度消えるためである。
@@ -279,16 +282,11 @@ module Dashboard
     # 更新は常駐の中では行わず、systemd の別のユニットで `update` を走らせる。
     # 常駐の中から自分を再起動すると、新しい版の起動を確かめる者がいなくなる（自動更新と同じ理由）。
     private def press_update(now : Time::Instant) : Nil
-      expire_arm(now)
-      unless @state.armed == "update"
-        @state.armed = "update"
-        @armed_at = now
+      unless confirm("update", now)
         @state.update_message = nil
         return
       end
 
-      @state.armed = nil
-      @armed_at = nil
       if @start_update.call
         @state.update_message = @view.t("dashboard.update.started")
         @state.update_tone = Tone::Info
@@ -332,16 +330,11 @@ module Dashboard
     # 自動更新は起動しなかったものと取り違えて元の版へ戻す。
     private def press_quit(now : Time::Instant) : Nil
       return if @state.snapshot.try(&.update.phase)
-      expire_arm(now)
-      unless @state.armed == "quit"
-        @state.armed = "quit"
-        @armed_at = now
+      unless confirm("quit", now)
         @state.general_message = nil
         return
       end
 
-      @state.armed = nil
-      @armed_at = nil
       unless @quit.call
         # 画面の状態は 1 秒ごとの写しなので、1 回目の後に更新が始まっていることがある。
         @state.general_message = @view.t("dashboard.quit.busy")
