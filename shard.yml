@@ -9,7 +9,7 @@ authors:
 dependencies:
   ovr_overlaykit_cr:
     github: limit7412/ovr_overlaykit_cr
-    version: ~> 0.1.9
+    version: ~> 0.1.12
 
 targets:
   kx-frame-controller-manager:
