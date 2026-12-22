@@ -1,5 +1,7 @@
 # 設定リファレンス
 
+日本語 | [English](configuration.en.md)
+
 設定ファイルは `$XDG_CONFIG_HOME/KxFrameControllerManager/config.json`（既定は `~/.config/KxFrameControllerManager/config.json`）に置く。
 形式は JSON で、書かれていないキーは既定値で埋める。
 初回の起動で、全項目を既定値で書き出す。
