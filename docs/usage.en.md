@@ -3,7 +3,7 @@
 [日本語](usage.md) | English
 
 Following the [README](../README.en.md#usage), this guide covers what is in the settings tab, power saving, updating, quitting and autostart, uninstalling, and troubleshooting.
-Installation details and managing the background service are in the [setup guide](setup.md), and the items of the config file are in the [configuration reference](configuration.md). Both are written in Japanese.
+Installation details and managing the background service are in the [setup guide](setup.en.md), and the items of the config file are in the [configuration reference](configuration.en.md).
 
 ## Settings tab
 
@@ -124,9 +124,9 @@ Start by running `status` to see where things stop.
 ~/.local/bin/kx-frame-controller-manager status
 ```
 
-- **`SteamVR: not connected`**: check that SteamVR is running. If it is, see "うまく動かないとき" (troubleshooting) in the [setup guide](setup.md#うまく動かないとき) (Japanese)
+- **`SteamVR: not connected`**: check that SteamVR is running. If it is, see "Troubleshooting" in the [setup guide](setup.en.md#troubleshooting)
 - **`27062: not reachable`** (shown as "Disconnect: unavailable" on the settings screen): the mechanism inside SteamVR that disconnects controllers is not responding. Restart SteamVR and try again. A SteamVR update may also have broken it
-- **`Long-press detection: not working`**: the tool cannot read the button input. The reason is shown in parentheses. Right after SteamVR starts, wait about 10 seconds and run `status` again. If it continues, see "うまく動かないとき" (troubleshooting) in the [setup guide](setup.md#うまく動かないとき) (Japanese)
+- **`Long-press detection: not working`**: the tool cannot read the button input. The reason is shown in parentheses. Right after SteamVR starts, wait about 10 seconds and run `status` again. If it continues, see "Troubleshooting" in the [setup guide](setup.en.md#troubleshooting)
 - **The serials do not match**: for safety, that hand is never disconnected by a long press. Reconnect the controller and run `status` again
 - **The long press does nothing only while in a game**: the game may be taking the input. Set "Input priority" to "Highest" in the "Long press" tab and enable "Experimental overlay input overrides" in SteamVR. The assigned button then no longer works inside the game
 - **The "KxFCM" tab does not appear**: check that the tool is running with `systemctl --user status kx-frame-controller-manager`. If it is not, start it with `~/.local/bin/kx-frame-controller-manager start`

@@ -39,7 +39,7 @@ After installing, start SteamVR, connect both controllers, and check with the fo
 ```
 
 If you see `SteamVR: connected`, `27062: reachable`, and `the OpenVR and 27062 serials match` for each hand, it is ready.
-How to install a specific version, or install the tar.gz by hand, is described in the [setup guide](docs/setup.md) (Japanese).
+How to install a specific version, or install the tar.gz by hand, is described in the [setup guide](docs/setup.en.md).
 
 ## Usage
 
@@ -65,15 +65,12 @@ Updating, quitting and autostart, uninstalling and troubleshooting are in the sa
 ## Documentation
 
 - [Usage guide](docs/usage.en.md): the settings tab, power saving, use with OyasumiVR, updating, quitting and autostart, uninstalling, and troubleshooting
-
-The following documents are written in Japanese.
-
-- [Setup guide](docs/setup.md): installation details, file locations, managing the background service
-- [Configuration reference](docs/configuration.md): every item in the config file
-- [Development status](docs/status.md): implemented features, and what has and has not been verified on real hardware
-- [Architecture](docs/architecture.md)
-- [Development guide](docs/development.md)
-- [Messages on 27062](docs/protocol-27062.md)
+- [Setup guide](docs/setup.en.md): installation details, file locations, managing the background service
+- [Configuration reference](docs/configuration.en.md): every item in the config file
+- [Development status](docs/status.en.md): implemented features, and what has and has not been verified on real hardware
+- [Architecture](docs/architecture.en.md)
+- [Development guide](docs/development.en.md)
+- [Messages on 27062](docs/protocol-27062.en.md)
 
 ## License
 

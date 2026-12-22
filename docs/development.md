@@ -1,5 +1,7 @@
 # 開発ガイド
 
+日本語 | [English](development.en.md)
+
 ## 必要なもの
 
 - Crystal 1.22.3（aarch64 のビルドには aarch64 Linux 版）
