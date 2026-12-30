@@ -1,3 +1,5 @@
+<img src="docs/images/logo.svg" alt="KxFrameControllerManager のロゴ" width="96" height="96">
+
 # KxFrameControllerManager
 
 日本語 | [English](README.en.md)

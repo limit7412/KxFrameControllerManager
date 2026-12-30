@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="KxFrameControllerManager">
+  <!-- 電源の印。形と色は src/dashboard/view.cr の View.thumbnail と揃える。 -->
+  <rect x="15.36" y="15.36" width="225.28" height="225.28" rx="51.2" fill="#1f232b"/>
+  <g fill="none" stroke="#5aa9ff" stroke-width="20.48">
+    <path d="M173.37 86.98A66.56 66.56 0 1 1 82.63 86.98"/>
+    <path d="M128 56.32V135.68"/>
+  </g>
+</svg>
